@@ -1,0 +1,233 @@
+const ask = (text) => ({ kind: 'clarify', text })
+const refuse = (text) => ({ kind: 'refuse', text })
+function review(p, again = false) {
+  return {
+    kind: 'preview',
+    preview: p,
+    text:
+      (again ? 'Above ₹2,000, I need a second yes. ' : '') +
+      p.items.map((d) => d.quantity + ' × ' + d.name).join(', ') +
+      ' from ' +
+      p.restaurant +
+      ' · ₹' +
+      p.total +
+      ' · ' +
+      p.eta_minutes +
+      ' min to ' +
+      p.address +
+      '. ' +
+      (again ? 'Confirm again?' : 'Say yes to place this order.'),
+  }
+}
+export async function respond(raw, s, call, confirmation) {
+  const t = raw
+    .toLowerCase()
+    .trim()
+    .replace(/[.!?]+$/, '')
+  const p = s.profile
+  if (/^(yes|confirm|haan|ha|place order|yes please)$/.test(t)) {
+    if (!confirmation && s.offer && s.offer.expires > Date.now()) {
+      await call('add_to_cart', s.offer.args)
+      return review(await call('preview_order'))
+    }
+    if (!confirmation || s.pending?.confirmation_id !== confirmation)
+      return ask('Which cart should I confirm? Ask for a preview first.')
+    const result = await call('place_order', { confirmation_id: confirmation })
+    if (result.second_preview) return review(result.second_preview, true)
+    return {
+      kind: 'placed',
+      order: result.order,
+      text:
+        'Order placed at ' +
+        result.order.restaurant +
+        '. I’ll send updates here.',
+    }
+  }
+  if (/^(no|clear( cart)?|empty cart|nahi)$/.test(t)) {
+    await call('add_to_cart', { action: 'clear' })
+    return { kind: 'cleared', text: 'Cart cleared. Nothing ordered.' }
+  }
+  if (
+    /^(track( my)?( order)?|status|where is my order|cancel( my)? order)$/.test(
+      t,
+    )
+  ) {
+    if (!s.orders.length) return refuse('You have no orders yet.')
+    const o = await call(
+      t.startsWith('cancel') ? 'cancel_order' : 'track_order',
+      { order_id: s.orders[0].order_id },
+    )
+    return {
+      kind: 'status',
+      text: o.restaurant + ' · ' + o.status.replaceAll('_', ' '),
+    }
+  }
+  if (/^(cart|view cart|preview( order)?|checkout)$/.test(t)) {
+    if (!(await call('view_cart')).items.length)
+      return ask('Your cart is empty. What are you craving?')
+    return review(await call('preview_order'))
+  }
+  const editing =
+    /\b(make it|change to|swap|replace|less spicy|milder|double it)\b/.test(t)
+  const old = s.lines.length === 1 ? s.lines[0] : null
+  if (editing && !old) return ask('Which dish should I change?')
+  const count = t.match(
+    /\b(?:for|make it|change to|order|get|add)\s+(\d+|one|two|three|four|do|teen)\b|^(\d+)\s+/,
+  )
+  const word = count?.[1] || count?.[2]
+  const q = word
+    ? ({ one: 1, two: 2, three: 3, four: 4, do: 2, teen: 3 }[word] ??
+      Number(word))
+    : t === 'double it'
+      ? old.quantity * 2
+      : editing
+        ? old.quantity
+        : 1
+  if (q < 1 || q > 99) return ask('How many servings between 1 and 99?')
+  if (
+    /^(?:(?:make it|change to) (?:\d+|one|two|three|four|do|teen)|double it)$/.test(
+      t,
+    )
+  ) {
+    await call('add_to_cart', { action: 'set', dish_id: old.id, quantity: q })
+    return review(await call('preview_order'))
+  }
+  if (/^(my usual|reorder|usual|same again)$/.test(t)) {
+    const o = s.orders.find((o) => o.status !== 'CANCELLED')
+    if (!o || o.items.length !== 1)
+      return ask('Which dish would you like to repeat?')
+    await call('add_to_cart', {
+      action: 'replace',
+      dish_id: o.items[0].id,
+      quantity: o.items[0].quantity,
+    })
+    return review(await call('preview_order'))
+  }
+  const f = editing ? { ...s.constraints } : {}
+  delete f.dish_query
+  const budget = t.match(
+    /(under|below|within|budget|max|up to)\s*(?:₹|rs\.?)?\s*(\d+)/,
+  )
+  const eta = t.match(/(\d+)\s*min/)
+  if (budget)
+    f.max_price =
+      Number(budget[2]) - Number(['under', 'below'].includes(budget[1]))
+  if (eta) f.max_eta = Number(eta[1])
+  if (/\b(jain)\b/.test(t)) f.diet = 'jain'
+  else if (/\b(veg|vegetarian|shakahari)\b/.test(t) && !/\bnon[- ]?veg/.test(t))
+    f.veg = true
+  if (/less spicy|milder/.test(t)) {
+    const current = await call('view_cart')
+    f.max_spice = current.items[0].spice_level - 1
+    delete f.min_spice
+  } else if (/mild|not spicy|kam teekha/.test(t)) f.max_spice = 2
+  else if (/spicy|teekha|tikha/.test(t)) f.min_spice = 4
+  if (/vegan|lactose|sesame|mustard|garlic|onion|fish allergy/.test(t))
+    return refuse(
+      'I can’t verify that restriction from this menu. No order placed.',
+    )
+  const exclusions = new Set([...(f.exclude_allergens || []), ...p.allergens])
+  const aliases = {
+    peanut: 'peanuts?|groundnuts?',
+    tree_nut: 'tree nuts?|nuts?|cashews?|almonds?',
+    soy: 'soya?',
+    dairy: 'dairy|milk',
+    egg: 'eggs?',
+    shellfish: 'shellfish|prawns?|shrimp|crab',
+    gluten: 'gluten|wheat',
+  }
+  let queryText = t.replace(/biryanis/g, 'biryani')
+  for (const [key, pattern] of Object.entries(aliases)) {
+    const re = new RegExp(
+      '\\b(?:(?:no|without|avoid|allergic to) (?:' +
+        pattern +
+        ')|(?:' +
+        pattern +
+        ')[ -](?:free|allergy))\\b',
+      'g',
+    )
+    if (re.test(t)) {
+      exclusions.add(key)
+      queryText = queryText.replace(re, ' ')
+    }
+  }
+  if (/allerg|without|\bno |avoid/.test(queryText))
+    return refuse(
+      'I couldn’t verify all exclusions. Please specify the allergen separately.',
+    )
+  if (/\b(?:nuts?|groundnuts?)\b/.test(t) && exclusions.has('tree_nut'))
+    exclusions.add('peanut')
+  f.exclude_allergens = [...exclusions]
+  if (
+    (exclusions.has('egg') && /\begg\b/.test(queryText)) ||
+    (exclusions.has('shellfish') && /prawn|crab|shrimp/.test(queryText))
+  )
+    return refuse(
+      'That dish conflicts with your allergy. Would you like a different dish?',
+    )
+  if (editing && /swap|replace/.test(t))
+    queryText = queryText.split(/\b(?:for|with)\b/).at(-1)
+  const from = t.match(/\bfrom ([^,]+)/)
+  const words = queryText.match(
+    /\b(?:chicken|egg|mutton|prawn|fish|crab|paneer|biryani|rice|fried|dosa|masala|idli|upma|vada|pav|chaat|noodles|manchurian|tikka|salad|dal|paratha|chole|curry|brownie|rasmalai|gulab|jamun|chikki|khichdi|thali|roll|bhel|puri|lemon|desserts?|chinese|healthy|seafood|south indian|north indian|street food)\b/g,
+  )
+  const query = from?.[1] || words?.join(' ') || ''
+  if (!from && /biryani|rice|paneer|chicken|egg|dosa|prawn|roll/.test(query))
+    f.dish_query = query
+  if (
+    !query &&
+    !budget &&
+    !eta &&
+    !editing &&
+    !/spicy|teekha|tikha|mild|lunch|dinner|breakfast|jain|vegetarian/.test(t)
+  )
+    return ask('What dish or cuisine would you like?')
+  const cap = Math.min(p.budget ?? Infinity, f.max_price ?? Infinity)
+  if (cap < q) return refuse('That quantity exceeds your budget.')
+  const search = { ...f, query, limit: 20 }
+  if (Number.isFinite(cap)) search.max_price = Math.floor(cap / q)
+  const { dishes } = await call('search_restaurants', search)
+  const d = dishes.find((d) => !editing || d.id !== old.id)
+  if (!d) {
+    const alternative = { ...search, query: '', limit: 1 }
+    delete alternative.dish_query
+    const [option] = (await call('search_restaurants', alternative)).dishes
+    const question = option
+      ? 'Would you like ' +
+        q +
+        ' × ' +
+        option.name +
+        ' for ₹' +
+        q * option.price +
+        ' instead?'
+      : q > 1
+        ? 'Would you like fewer servings?'
+        : 'Would you like another dish?'
+    const out = refuse(
+      'No matching open kitchen in ' +
+        p.city +
+        ' fits your preferences' +
+        (Number.isFinite(cap) ? ' within ₹' + cap : '') +
+        '. ' +
+        question,
+    )
+    if (option)
+      out.offer = {
+        expires: Date.now() + 300000,
+        args: {
+          action: 'replace',
+          dish_id: option.id,
+          quantity: q,
+          constraints: f,
+        },
+      }
+    return out
+  }
+  await call('add_to_cart', {
+    dish_id: d.id,
+    quantity: q,
+    action: 'replace',
+    constraints: f,
+  })
+  return review(await call('preview_order'))
+}

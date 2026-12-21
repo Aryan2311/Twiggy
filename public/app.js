@@ -1,0 +1,280 @@
+const $ = (id) => document.getElementById(id)
+const dialog = document.querySelector('dialog')
+const labels = {
+  veg: 'Vegetarian',
+  jain: 'Jain',
+  eggetarian: 'Eggetarian',
+  nonveg: 'Non-vegetarian',
+}
+let token = sessionStorage.token,
+  me,
+  mode,
+  confirmation,
+  busy = false
+const guest = { city: 'Bengaluru', diet: 'veg', allergens: [] }
+async function api(path, body, method = body ? 'POST' : 'GET') {
+  const r = await fetch('/api/' + path, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + token,
+    },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) throw Error((await r.json()).error)
+  return r.headers.get('content-type').includes('application/json')
+    ? r.json()
+    : r
+}
+function el(parent, tag, text, cls = '') {
+  const n = document.createElement(tag)
+  n.className = cls
+  n.textContent = text
+  parent.append(n)
+  return n
+}
+function row(parent, a, b) {
+  const r = el(parent, 'div', '', 'row')
+  el(r, 'span', a)
+  el(r, 'b', b)
+}
+function bottom() {
+  $('scroll').scrollTop = $('scroll').scrollHeight
+}
+function bubble(text, cls = '') {
+  $('intro').hidden = true
+  const b = el($('messages'), 'div', text, 'bubble ' + cls)
+  bottom()
+  return b
+}
+async function refresh() {
+  me = await api('me')
+  const { profile: p, cart: c } = me
+  $('city').textContent = p.city + ' ⌄'
+  $('account').textContent = sessionStorage.member ? 'Account' : 'Sign in'
+  const prefs = $('prefs'),
+    basket = $('basket')
+  prefs.replaceChildren()
+  basket.replaceChildren()
+  row(prefs, 'Diet', labels[p.diet])
+  row(prefs, 'Budget', p.budget ? '₹' + p.budget : 'No limit')
+  row(prefs, 'Avoid', p.allergens.join(', ') || 'None set')
+  el(prefs, 'small', p.address || p.city + ' centre')
+  const count = c.items.reduce((n, d) => n + d.quantity, 0)
+  $('count').textContent = count + (count === 1 ? ' item' : ' items')
+  if (!count) {
+    basket.innerHTML =
+      '<div class="empty"><svg viewBox="0 0 90 85" fill="none" stroke="#453d32" stroke-width="2.6" stroke-linejoin="round"><circle cx="45" cy="43" r="40" fill="#fff2df" stroke="none"/><path fill="#ffd58c" d="M24 31h42l5 39H19z"/><path d="M35 38V25a10 10 0 0120 0v13M37 50v3m16-3v3m-12 5q4 4 8 0"/></svg><b>Your cart is empty</b><p>Meals you pick with Genie<br>will appear here.</p></div>'
+    return
+  }
+  el(basket, 'strong', c.restaurant)
+  for (const d of c.items) {
+    row(basket, d.quantity + ' × ' + d.name, '₹' + d.price * d.quantity)
+    el(
+      basket,
+      'small',
+      d.veg_type +
+        ' · Spice ' +
+        d.spice_level +
+        '/5 · ' +
+        (d.allergens.join(', ') || 'No allergens listed'),
+    )
+  }
+  el(basket, 'hr', '')
+  row(basket, 'Total', '₹' + c.total)
+  el(basket, 'p', c.eta_minutes + ' min · ' + c.address)
+  el(basket, 'button', 'Preview order', 'primary').onclick = () =>
+    chat('Preview order')
+  el(basket, 'button', 'Clear cart').onclick = () => chat('Clear cart')
+}
+async function stream(response, fn) {
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let rest = ''
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) return
+    const lines = (rest + value).split('\n')
+    rest = lines.pop()
+    for (const line of lines)
+      if (line && !line.startsWith(':'))
+        fn(JSON.parse(line.replace(/^data: /, '')))
+  }
+}
+async function listen() {
+  try {
+    let initial = true
+    await stream(await api('events'), (o) => {
+      if (o) {
+        const panel = $('tracking')
+        panel.hidden = false
+        panel.replaceChildren()
+        el(panel, 'b', o.restaurant)
+        el(panel, 'p', o.status.replaceAll('_', ' ') + ' · ₹' + o.total)
+        if (!initial && o.status !== 'PLACED')
+          bubble('Order update · ' + o.status.replaceAll('_', ' '))
+        if (['PLACED', 'ACCEPTED'].includes(o.status))
+          el(panel, 'button', 'Cancel order').onclick = () =>
+            chat('Cancel order')
+      }
+      initial = false
+    })
+  } catch {}
+  setTimeout(listen, 5000)
+}
+async function chat(text) {
+  if (busy || !me || !text.trim()) return
+  busy = true
+  $('send').disabled = true
+  $('prompt').value = ''
+  $('messages')
+    .querySelectorAll('button')
+    .forEach((b) => (b.disabled = true))
+  bubble(text, 'user')
+  const trace = el($('messages'), 'details', '')
+  const summary = el(trace, 'summary', 'Checking…')
+  const b = bubble('…')
+  let n = 0,
+    answer = '',
+    preview
+  try {
+    const response = await api('chat', { text, confirmation_id: confirmation })
+    confirmation = null
+    await stream(response, (e) => {
+      if (e.tool) {
+        el(trace, 'div', e.tool + ' ' + JSON.stringify(e.args))
+        summary.textContent =
+          '✓ ' + ++n + ' tool calls · ' + e.tool.replaceAll('_', ' ')
+      }
+      if (e.preview) preview = e.preview
+      if (e.text) {
+        answer += e.text
+        b.textContent = answer
+      }
+      bottom()
+    })
+    if (!n) trace.remove()
+    await refresh()
+    if (preview) {
+      confirmation = preview.confirmation_id
+      el($('messages'), 'button', 'Yes, confirm', 'primary').onclick = () =>
+        chat('yes')
+      el($('messages'), 'button', 'Clear cart').onclick = () =>
+        chat('clear cart')
+    }
+    bottom()
+  } catch (e) {
+    b.textContent = e.message
+  } finally {
+    busy = false
+    $('send').disabled = false
+    $('prompt').focus()
+  }
+}
+$('compose').onsubmit = (e) => {
+  e.preventDefault()
+  chat($('prompt').value)
+}
+for (const b of $('ideas').children)
+  b.onclick = () => chat(b.textContent.trim())
+$('reset').onclick = () => {
+  if (!busy) {
+    confirmation = null
+    $('messages').replaceChildren()
+    $('intro').hidden = false
+  }
+}
+for (const name of [
+  'peanut',
+  'tree_nut',
+  'dairy',
+  'egg',
+  'soy',
+  'gluten',
+  'shellfish',
+]) {
+  const label = el($('allergies'), 'label', '')
+  const box = el(label, 'input', '')
+  box.type = 'checkbox'
+  box.value = name
+  label.append(name.replace('_', ' '))
+}
+const boxes = [...$('allergies').querySelectorAll('input')]
+function open(modeName) {
+  if (!me || busy) return
+  mode = modeName
+  $('auth').hidden = mode === 'edit'
+  $('profile').hidden = mode === 'login'
+  $('toggle').hidden = mode === 'edit'
+  $('logout').hidden = !sessionStorage.member
+  $('title').textContent = $('save').textContent = {
+    edit: 'Save profile',
+    login: 'Sign in',
+    signup: 'Create account',
+  }[mode]
+  $('toggle').textContent =
+    mode === 'login' ? 'Create an account' : 'Sign in instead'
+  $('error').textContent = ''
+  for (const id of ['address', 'lat', 'lng', 'diet', 'budget'])
+    $(id).value = me.profile[id] ?? ''
+  $('locationCity').value = me.profile.city
+  boxes.forEach((b) => (b.checked = me.profile.allergens.includes(b.value)))
+  if (!dialog.open) dialog.showModal()
+}
+$('edit').onclick = $('city').onclick = () => open('edit')
+$('account').onclick = () => open(sessionStorage.member ? 'edit' : 'login')
+$('toggle').onclick = () => open(mode === 'login' ? 'signup' : 'login')
+$('close').onclick = () => dialog.close()
+$('logout').onclick = async () => {
+  await api('logout', {})
+  sessionStorage.clear()
+  location.reload()
+}
+$('settings').onsubmit = async (e) => {
+  e.preventDefault()
+  const profile = {
+    city: $('locationCity').value,
+    diet: $('diet').value,
+    address: $('address').value || undefined,
+    allergens: boxes.filter((b) => b.checked).map((b) => b.value),
+  }
+  for (const id of ['lat', 'lng', 'budget'])
+    if ($(id).value) profile[id] = Number($(id).value)
+  try {
+    if (mode === 'edit') await api('profile', profile, 'PUT')
+    else {
+      const r = await api(mode, {
+        email: $('email').value,
+        password: $('password').value,
+        profile,
+      })
+      sessionStorage.token = r.token
+      sessionStorage.member = '1'
+    }
+    location.reload()
+  } catch (e) {
+    $('error').textContent = e.message
+  }
+}
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
+$('mic').hidden = !Speech
+$('mic').onclick = () => {
+  const r = new Speech()
+  r.lang = 'en-IN'
+  r.onresult = (e) => {
+    $('prompt').value = e.results[0][0].transcript
+  }
+  r.onend = () => {
+    $('prompt').placeholder = 'Ask Genie for a meal…'
+  }
+  r.start()
+  $('prompt').placeholder = 'Listening…'
+}
+try {
+  if (!token)
+    token = sessionStorage.token = (await api('eval/token', guest)).token
+  await refresh()
+  listen()
+} catch (e) {
+  sessionStorage.clear()
+  bubble('Could not load your session. Refresh to retry. ' + e.message)
+}

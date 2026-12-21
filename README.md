@@ -1,0 +1,92 @@
+# Twiggy Genie
+
+A six-city food-ordering simulator with a Streamable HTTP MCP server, a commerce API and a streaming web chat. It uses the supplied 120 restaurants and 3,000 dishes with their original IDs. All orders are simulated.
+
+## Run locally
+
+Use Node 22.16+ or 24 and npm. Node 22 may print an experimental SQLite warning. Run from this directory.
+
+```sh
+npm ci
+npm test
+npm run eval
+npm start
+```
+
+Open http://127.0.0.1:3000. Defaults work without keys. Copy [.env.example](.env.example) to .env to override PORT or DB_PATH. Use a writable persistent database path.
+
+**Test logins** — Opening a new private session creates an isolated guest in Bengaluru with a vegetarian profile. No shared password is needed. For a returning user choose Sign in → Create an account, enter a unique test email and password of at least eight characters, then sign out and sign back in. Guest carts do not transfer. Use fictional addresses. Profile edits clear your cart.
+
+Try “spicy vegetarian under ₹300 in 30 min, no peanuts”. Inspect the trace and preview. Try “make it two” to exercise the budget check. Try “spicy paneer”, then “swap the paneer for something less spicy”. Say “yes” only after reviewing. Use “track”, “cancel order”, “my usual”, “clear cart” or “preview order”.
+
+## Connect an MCP client
+
+Issue a fresh 24-hour bearer token from PowerShell. Replace the base URL with the HTTPS deployment when available.
+
+```powershell
+$base = 'http://127.0.0.1:3000'
+$body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+$session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType application/json -Body $body
+npx.cmd --yes @modelcontextprotocol/inspector --cli "$base/mcp" --transport http --header "Authorization: Bearer $($session.token)" --method tools/list
+```
+
+POST /api/eval/token returns {"token":"..."}. In a client supporting custom headers select Streamable HTTP at /mcp and attach Authorization with value Bearer followed by a space and the token. Keep tokens private. The Inspector CLI listed all eight tools locally. OAuth-only clients need a separate integration.
+
+Cities are Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune. Diet values are veg, jain, eggetarian and nonveg. Use peanut, tree_nut, dairy, soy, gluten, egg or shellfish as allergen IDs. Optional budget is a hard INR cap. Optional address, lat and lng specify the delivery destination. Text addresses alone use city-centre coordinates.
+
+| MCP tool | Example arguments | Result |
+| --- | --- | --- |
+| search_restaurants | {"cuisine":"South Indian","veg":true,"max_price":500,"min_rating":4,"max_eta":45} | Matching open restaurants and ranked dishes |
+| get_menu | {"restaurant_id":"R001"} | Availability and profile-compatible menu |
+| add_to_cart | {"dish_id":"D0001","quantity":1} | Updated cart. Optional action is add, set, replace or clear |
+| view_cart | {} | Items, total, ETA and address |
+| preview_order | {} | Summary with confirmation_id and expiry |
+| place_order | {"confirmation_id":"from-preview"} | Order or second_preview with a fresh ID above ₹2,000 |
+| track_order | {"order_id":"from-order"} | Current status, latest if omitted |
+| cancel_order | {"order_id":"from-order"} | Cancelled order before preparation |
+
+Show every preview to the user. Wait for explicit approval before each place_order call. To test both approvals use an uncapped Bengaluru veg user with six D0001 servings. Use the second ID only after a second yes. Read the complete schemas via tools/list.
+
+The same actions accept JSON at POST /api/{tool_name}. POST /api/signup takes email, password and profile. POST /api/login takes email and password. Authenticated routes include POST /api/logout, GET /api/me, PUT /api/profile, GET /api/events and POST /api/chat with text and optional confirmation_id. Chat streams newline-delimited JSON. GET /health is public.
+
+## Evaluation
+
+Run npm run eval with no running server required. The harness starts a temporary server and in-memory SQLite, creates a fresh profile per supplied intent, sends the original text through HTTP chat and the SDK MCP client, then independently checks cart contents and absence of checkout. It stops at the initial answer. Separate tests cover follow-up edits and placement.
+
+| Local run, Node 22.16 | Result |
+| --- | ---: |
+| Sample intents | 40 |
+| Task success | 35/40 (87.5%) |
+| Measured constraint violations | 0 |
+| Mean MCP calls per intent | 1.825 |
+| Mean chat latency | 30 ms |
+| Model cost | USD 0 |
+
+Latency includes streaming consumption with visual pacing disabled, excluding user creation and scoring. No paid model or hosting was used. Repeated prompts vary by city. The checks cover profile diet and allergens, budget, availability, city, premature orders, selected quantity and dish checks, and the first prompt’s spice and ETA. These results do not predict hidden-test performance or certify allergy safety.
+
+Failures 5, 15, 20, 29 and 34 remain in the denominator. Ten paneer biryanis cannot fit the Pune profile’s ₹400 cap. Delhi and Pune lack biryani kitchens, while Mumbai and Hyderabad lack dessert kitchens in this seed. Genie declined or offered a different dish. An earlier run matched chicken in a dish and biryani in its restaurant name. Dish-specific matching now requires the dish itself to match. The injected R007 description is also covered by a direct menu test because the sample names a different restaurant.
+
+## Feature status and limitations
+
+- M1–M3 implemented locally with persistent user state, filtered menus, typed MCP tools and simulated tracking.
+- M4 uses a deterministic language parser and MCP planner. It supports common English order phrases, limited Hinglish, single-dish edits, clarifications and preview approval. New recommendations replace the cart. It can miss unfamiliar phrasing, compound exclusions and multiple dishes. Save dietary restrictions in the profile. No LLM is connected.
+- M5 checks profile constraints in commerce on every mutation and checkout. Only listed seed allergens are known. Cross-contact and unlisted ingredients are unknown.
+- M6 includes all 40 prompts. Streaming replies, expandable tool calls, last single-order reuse and SSE status updates are available. Voice dictation depends on browser support and has not been verified. No group orders or voice output.
+- The simulator advances every 15 seconds independent of displayed ETA. There are no payments, taxes, delivery fees or real deliveries.
+
+## Deployment
+
+Use one long-running Node instance behind HTTPS with persistent disk, preserved Host header and streaming enabled. Set DB_PATH to a writable path on the volume. A Dockerfile is included.
+
+```sh
+docker build -t twiggy .
+docker run --rm -p 3000:3000 -v twiggy-data:/data twiggy
+```
+
+Container build and public deployment remain unverified. Before exposing publicly, configure edge rate limits, guest data retention, backups and monitoring. Verify a fresh private window, /health, token issuance and remote Inspector discovery. Keep the instance and storage active through the requested judging period.
+
+## AI usage log
+
+OpenAI Codex generated the implementation, UI illustration, tests and documentation from the supplied brief and dataset. Codex ran the local checks, used Inspector and browser verification, diagnosed incorrect dish matches and revised the search logic. The runtime uses no model API. A human review and walkthrough are still required.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the transaction flow and trade-offs.

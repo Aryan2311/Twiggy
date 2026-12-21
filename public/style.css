@@ -1,0 +1,333 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f7f6f2;
+  color: #26231f;
+  font:
+    15px/1.5 'Segoe UI',
+    sans-serif;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 14px;
+}
+button:hover {
+  background: #fff1e9;
+  color: #b5320e;
+}
+button:disabled {
+  opacity: 0.55;
+}
+header,
+nav,
+#compose,
+.pair,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  padding: 0 max(5%, (100% - 1210px)/2);
+  height: 78px;
+  background: white;
+  border-bottom: 1px solid #eae7df;
+}
+.brand {
+  color: #ea4822;
+  font-size: 32px;
+  letter-spacing: -2px;
+  font-weight: 900;
+  margin-right: auto;
+}
+.brand span {
+  font-size: 36px;
+  vertical-align: middle;
+}
+#account,
+.primary {
+  background: #24221f;
+  color: #fff;
+  padding: 9px 19px;
+  border-radius: 25px;
+}
+main {
+  width: 91%;
+  max-width: 1210px;
+  margin: 28px auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 24px;
+}
+section,
+article,
+dialog {
+  background: white;
+  border: 1px solid #e7e4dc;
+  box-shadow: 0 3px 7px #48341a04;
+  border-radius: 22px;
+  overflow: hidden;
+}
+section {
+  height: calc(100dvh - 134px);
+  min-height: 550px;
+  display: flex;
+  flex-direction: column;
+}
+nav {
+  padding: 18px 24px;
+  border-bottom: 1px solid #eeeae5;
+  min-height: 68px;
+}
+nav strong {
+  font-size: 19px;
+  letter-spacing: -0.6px;
+}
+nav button,
+nav strong + small:last-child,
+.row b:last-child {
+  margin-left: auto;
+}
+nav button {
+  font-size: 14px;
+  color: #645f58;
+}
+nav small {
+  color: #22714a;
+  background: #edf8ed;
+  padding: 3px 10px;
+  border-radius: 30px;
+  font-weight: 600;
+}
+aside small {
+  background: #f6f4f0;
+  color: #736d64;
+}
+article {
+  margin-bottom: 18px;
+}
+article > div,
+#tracking {
+  padding: 22px;
+}
+#scroll {
+  overflow: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 5%;
+}
+#intro {
+  text-align: center;
+  margin: auto 0;
+}
+h1 {
+  font-size: clamp(30px, 3.4vw, 52px);
+  letter-spacing: -2px;
+  line-height: 1.05;
+  margin: 12px 0;
+}
+em {
+  font-family: Georgia, serif;
+  color: #e54821;
+}
+p,
+footer,
+small,
+details {
+  color: #736d64;
+}
+#ideas {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 510px;
+  margin: 24px auto 0;
+}
+#ideas button,
+#messages button {
+  border: 1px solid #e7e2db;
+  border-radius: 25px;
+  font-size: 14px;
+  padding: 10px 16px;
+}
+#compose {
+  margin: 10px 4% 0;
+  padding: 9px;
+  border-radius: 22px;
+  border: 1px solid #dcd7cc;
+  box-shadow: 0 3px 18px #342b130b;
+}
+#compose:focus-within {
+  border-color: coral;
+}
+#prompt {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+  border: none;
+  padding: 8px;
+  font-size: 16px;
+}
+#send,
+.primary {
+  background: #e74822;
+  color: white;
+}
+#send {
+  font-size: 25px;
+  width: 44px;
+  height: 44px;
+  border-radius: 15px;
+  line-height: 1;
+}
+footer {
+  text-align: center;
+  font-size: 12px;
+  padding: 10px 12px 16px;
+}
+.empty {
+  text-align: center;
+  padding: 20px 0;
+}
+.empty svg {
+  width: 84px;
+  display: block;
+  margin: 0 auto 12px;
+}
+.empty p {
+  margin: 5px auto;
+  font-size: 14px;
+}
+.row {
+  justify-content: space-between;
+  margin: 8px auto;
+}
+.row small {
+  border-radius: 10px;
+  padding: 4px 8px;
+}
+hr {
+  border: none;
+  border-top: 1px dashed #dedad2;
+  margin: 18px 0;
+}
+.bubble {
+  white-space: pre-line;
+  width: fit-content;
+  max-width: 90%;
+  margin: 12px 0;
+  padding: 14px 18px;
+  background: #f6f5f1;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.user {
+  margin-left: auto;
+  background: #ffebe0;
+}
+details {
+  font: 13px/1.6 monospace;
+  overflow-wrap: anywhere;
+}
+summary {
+  cursor: pointer;
+}
+dialog {
+  width: min(420px, 96%);
+  padding: 22px;
+  overflow: auto;
+}
+dialog::backdrop {
+  background: #31251260;
+}
+dialog nav {
+  padding: 0 0 10px;
+}
+label {
+  display: block;
+  margin: 12px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+label input:not([type='checkbox']),
+select {
+  display: block;
+  width: 100%;
+  padding: 9px;
+  border: 1px solid #ddd;
+  border-radius: 9px;
+}
+#allergies label {
+  display: inline-block;
+  margin: 4px;
+}
+#error {
+  color: #b32b08;
+}
+.primary {
+  width: 100%;
+}
+#toggle,
+#logout {
+  font-size: 13px;
+  margin-top: 10px;
+}
+@media (max-width: 880px) {
+  main {
+    display: block;
+    margin: 14px auto;
+    width: 96%;
+  }
+  aside {
+    margin-top: 14px;
+  }
+  header {
+    height: 62px;
+    padding: 0 3%;
+    gap: 3px;
+  }
+  .brand,
+  .brand span {
+    font-size: 24px;
+  }
+  header button {
+    font-size: 13px;
+    padding: 6px;
+  }
+  section {
+    height: calc(100dvh - 96px);
+  }
+  nav {
+    padding: 12px;
+  }
+  #intro svg {
+    width: 115px;
+  }
+  #ideas {
+    margin-top: 12px;
+  }
+  #ideas button {
+    font-size: 13px;
+    padding: 7px;
+  }
+  #scroll {
+    padding: 15px;
+  }
+  #intro p {
+    font-size: 14px;
+  }
+}

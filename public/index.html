@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Twiggy · Genie</title
+  ><link rel="stylesheet" href="/style.css" />
+  <header>
+    <div class="brand"><span>✳</span> twiggy</div>
+    <button id="city">Bengaluru ⌄</button><button id="account">Sign in</button>
+  </header>
+  <main>
+    <section>
+      <nav>
+        <strong>✦ &nbsp; Genie</strong><small>● Online</small
+        ><button id="reset">＋ New chat</button>
+      </nav>
+      <div id="scroll">
+        <div id="intro">
+          <svg
+            viewBox="0 0 200 135"
+            width="178"
+            role="img"
+            aria-label="A smiling bowl of noodles"
+          >
+            <g
+              stroke="#28231f"
+              stroke-width="4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                fill="#ffb932"
+                d="M39 72Q29 43 62 44Q74 19 99 36Q126 13 138 48Q163 42 164 75"
+              />
+              <path
+                fill="none"
+                d="M50 61q8-24 27-7m-11 10q29-40 51-12M99 61q20-22 38 2M126 59l43-52m-28 53 44-38"
+              />
+              <path
+                fill="#83bd65"
+                d="M86 39Q48 43 48 14Q81 11 86 39ZM87 39Q71 14 99 5Q109 25 87 39Z"
+              />
+              <path
+                fill="#ff633e"
+                d="M29 66H171Q159 119 118 119L121 126H78L82 119Q39 115 29 66Z"
+              />
+              <path fill="#fff" d="M29 60H171Q181 66 171 72H29Q19 66 29 60Z" />
+              <path d="M79 86v4m42-4v4m-32 5q11 14 22 0" fill="none" />
+            </g>
+            <path
+              fill="#ff633e"
+              d="M16 20l4 11 11 4-11 4-4 11-4-11-11-4 11-4zm161 65 3 9 10 3-10 3-3 9-3-9-9-3 9-3z"
+            />
+          </svg>
+          <h1>What are you <em>craving?</em></h1>
+          <p>
+            Tell me your budget, timing and food preferences.<br />I’ll find a
+            match and ask before ordering.
+          </p>
+          <div id="ideas">
+            <button>
+              🌶️ &nbsp; Spicy vegetarian under ₹300 in 30 min, no peanuts</button
+            ><button>🥗 &nbsp; A light Jain lunch</button
+            ><button>🍨 &nbsp; Dessert under ₹150</button>
+          </div>
+        </div>
+        <div id="messages" aria-live="polite"></div>
+      </div>
+      <form id="compose">
+        <input
+          id="prompt"
+          placeholder="Ask Genie for a meal…"
+          maxlength="500"
+          autocomplete="off"
+          required
+          aria-label="Message Genie"
+        /><button
+          id="mic"
+          type="button"
+          title="Voice input"
+          aria-label="Voice input"
+        >
+          <svg
+            width="20"
+            height="22"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2"
+          >
+            <rect x="9" y="2" width="6" height="13" rx="3" />
+            <path d="M5 11a7 7 0 0014 0M12 18v5" />
+          </svg></button
+        ><button id="send" aria-label="Send">↑</button>
+      </form>
+      <footer>
+        Demo orders only. Allergen labels come from the supplied menu.
+      </footer>
+    </section>
+    <aside>
+      <article>
+        <nav><strong>Your cart</strong><small id="count">0 items</small></nav>
+        <div id="basket"></div>
+      </article>
+      <article>
+        <nav>
+          <strong>Delivery profile</strong><button id="edit">Edit</button>
+        </nav>
+        <div id="prefs"></div>
+      </article>
+      <article id="tracking" hidden></article>
+    </aside>
+  </main>
+  <dialog>
+    <form id="settings">
+      <nav>
+        <strong id="title"></strong><button type="button" id="close">×</button>
+      </nav>
+      <div id="auth">
+        <label
+          >Email<input type="email" id="email" autocomplete="email" /></label
+        ><label
+          >Password<input
+            type="password"
+            id="password"
+            minlength="8"
+            placeholder="At least 8 characters"
+        /></label>
+      </div>
+      <div id="profile">
+        <label
+          >City<select id="locationCity">
+            <option>Bengaluru</option>
+            <option>Mumbai</option>
+            <option>Delhi</option>
+            <option>Hyderabad</option>
+            <option>Chennai</option>
+            <option>Pune</option>
+          </select></label
+        >
+        <label
+          >Delivery address<input id="address" placeholder="City centre"
+        /></label>
+        <div class="pair">
+          <label
+            >Latitude<input
+              id="lat"
+              type="number"
+              step="any"
+              min="-90"
+              max="90" /></label
+          ><label
+            >Longitude<input
+              id="lng"
+              type="number"
+              step="any"
+              min="-180"
+              max="180"
+          /></label>
+        </div>
+        <small>ETA uses city centre unless you supply both coordinates.</small>
+        <label
+          >Diet<select id="diet">
+            <option value="veg">Vegetarian</option>
+            <option value="jain">Jain</option>
+            <option value="eggetarian">Eggetarian</option>
+            <option value="nonveg">Non-vegetarian</option>
+          </select></label
+        >
+        <label
+          >Max cart total (₹)<input
+            id="budget"
+            type="number"
+            min="1"
+            placeholder="No limit"
+        /></label>
+        <label>Allergens</label>
+        <div id="allergies"></div>
+        <p>Saving a profile clears the current cart.</p>
+      </div>
+      <p id="error"></p>
+      <button class="primary" id="save"></button
+      ><button id="toggle" type="button"></button
+      ><button type="button" id="logout">Sign out</button>
+    </form>
+  </dialog>
+  <script type="module" src="/app.js"></script>
+</html>

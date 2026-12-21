@@ -1,0 +1,36 @@
+# Twiggy architecture
+
+```mermaid
+flowchart TD
+  Web[Genie browser] -->|chat and profile| API[Express]
+  API --> Planner[Genie parser and planner]
+  Planner --> Client[Official MCP client]
+  Client -->|loopback HTTP with user token| MCP[POST /mcp]
+  External[External MCP client] -->|Streamable HTTP with bearer token| MCP
+  MCP --> Commerce[Validated commerce operations]
+  API -->|REST actions| Commerce
+  Commerce --> Seed[Restaurant and dish maps]
+  Commerce --> DB[(SQLite)]
+  DB --> Sim[Elapsed time simulator]
+  Sim -->|SSE| Web
+```
+
+## State and trust boundaries
+
+The static catalogue loads from supplied JSON at startup. Restaurants have a stable ID and city, coordinates, rating, cuisine and availability. Each dish references one restaurant. An allowlist strips restaurant descriptions before search, presentation or tool output. Restaurant names are displayed as text. Neither restaurant data nor chat text executes code.
+
+SQLite users contain a UUID, optional unique email, salted scrypt password verifier and JSON state. Sessions map a SHA-256 digest of a random 256-bit token to a user ID and expiry. Guest and eval users have no password. Identity comes from the bearer header. Tools accept no user ID. Users own one profile, cart lines, optional alternative, active confirmation and order snapshots. Orders keep original line prices, address, timestamp and status. The browser keeps its token in session storage.
+
+## Decisions and invariants
+
+1. Genie recognises explicit approvals, edits, tracking and cancellations first. A vague request or an edit without a target produces a question. For a concrete request the parser derives quantities and filters. Search ranks by dish rating, ETA and price. A suggested alternative requires acceptance before preview.
+2. Commerce intersects the profile with additional filters. Jain requires vegetarian and jain_friendly. Eggetarian permits veg and egg. Nonveg permits all dietary categories. Missing profile budgets are uncapped. The server computes each price and checks the whole cart against the profile cap. One kitchen per cart keeps delivery rules simple.
+3. ETA is the maximum preparation time plus Haversine travel at 25 km/h rounded up to whole minutes. Parallel preparation, a fixed speed and a city-centre fallback are approximations. is_open is authoritative.
+4. A preview stores a random ID, exact lines, total and five-minute deadline inside the user's state. Changes clear it. Checkout revalidates the snapshot under BEGIN IMMEDIATE. Above ₹2,000 the first approval rotates the ID without creating an order. Final placement creates the order and clears the cart and confirmation in one commit. A replay, stale ID or another user cannot use it. The server enforces sequencing. External clients must collect human consent, since possession of an ID alone cannot prove it.
+5. The simulator derives PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED from elapsed time. Cancellation persists before the 30-second preparation boundary. SSE checks the latest order every two seconds and emits changes.
+
+## Trade-offs
+
+A single process hosts HTTP, MCP and Genie. Loopback MCP adds latency and keeps the same protocol and schemas for both clients. Stateless per-request transports avoid session routing. SQLite with JSON snapshots makes checkout atomic and easy to reproduce. Synchronous writes serialize unrelated users and rewriting long order histories will eventually be expensive. For scale, separate carts, confirmations and order lines in a transactional database and move events to a durable stream.
+
+The deterministic planner needs no network model, gives reproducible traces and limits injection exposure. Its vocabulary and context are narrow. A future model could propose typed search filters while leaving mutations, approvals and validation under server control. Before production, add account recovery, rate limits, session cleanup, per-device offer state and a trusted approval channel for external clients.
