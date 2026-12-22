@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { createServer } from 'node:http'
 import assert from 'node:assert/strict'
 import { run, status } from './commerce.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -47,6 +48,8 @@ test('confirmation expiry, ownership, edits, double approval, replay and simulat
 })
 test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmation', async (t) => {
   process.env.PORT = '0'
+  for (const key of ['LLM_URL', 'LLM_MODEL', 'LLM_API_KEY'])
+    delete process.env[key]
   process.env.DB_PATH = ':memory:'
   const { server } = await import('./server.js')
   await new Promise((r) => server.on('listening', r))
@@ -120,4 +123,103 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
   const hot = await chat('spicy paneer')
   const mild = await chat('swap the paneer for something less spicy')
   assert(mild.preview.items[0].spice_level < hot.preview.items[0].spice_level)
+  await t.test(
+    'tool-calling planner uses MCP candidates and never grants checkout access',
+    async (t) => {
+      const requests = []
+      let mode = 'normal'
+      const provider = createServer(async (req, res) => {
+        let body = ''
+        for await (const part of req) body += part
+        const payload = JSON.parse(body)
+        requests.push(payload)
+        if (mode === 'offline') {
+          res.writeHead(503)
+          res.end()
+          return
+        }
+        const last = payload.messages.at(-1)
+        let name = 'search_restaurants',
+          args = { veg: false, max_total: 900, max_eta: 100, min_spice: 1 }
+        if (last.role === 'tool') {
+          name = 'select_dish'
+          args = {
+            dish_id:
+              mode === 'invent' ? 'D9999' : JSON.parse(last.content).at(-1).id,
+          }
+        }
+        if (mode === 'attack') {
+          name = 'place_order'
+          args = { confirmation_id: 'fake' }
+        }
+        if (mode === 'ask') {
+          name = 'clarify'
+          args = { topic: 'quantity' }
+        }
+        const fn = {
+          id: 'call_1',
+          type: 'function',
+          function: { name, arguments: JSON.stringify(args) },
+        }
+        res.end(
+          JSON.stringify({ choices: [{ message: { tool_calls: [fn] } }] }),
+        )
+      })
+      await new Promise((r) => provider.listen(0, '127.0.0.1', r))
+      t.after(() => {
+        provider.close()
+        for (const key of ['LLM_URL', 'LLM_MODEL', 'LLM_API_KEY'])
+          delete process.env[key]
+      })
+      process.env.LLM_URL =
+        'http://127.0.0.1:' + provider.address().port + '/chat/completions'
+      process.env.LLM_MODEL = 'fixture'
+      process.env.LLM_API_KEY = crypto.randomUUID()
+      const answer = await chat(
+        'spicy vegetarian under ₹300 in 30 minutes, no peanuts',
+      )
+      assert.equal(answer.kind, 'preview')
+      assert.equal(requests.length, 2)
+      const candidates = JSON.parse(requests[1].messages.at(-1).content)
+      assert(
+        candidates.every(
+          (d) =>
+            d.price < 300 &&
+            d.veg_type === 'veg' &&
+            d.eta_minutes <= 30 &&
+            d.spice_level >= 4 &&
+            !d.allergens.includes('peanut'),
+        ),
+      )
+      assert.equal(answer.preview.items[0].id, candidates.at(-1).id)
+      assert.deepEqual(
+        requests.map((r) => r.tools.map((x) => x.function.name)),
+        [
+          ['search_restaurants', 'clarify'],
+          ['select_dish', 'clarify'],
+        ],
+      )
+      const before = (await call('view_cart')).structuredContent
+      for (mode of ['invent', 'attack', 'offline', 'ask']) {
+        assert.equal(
+          (await chat('suggest a meal')).kind,
+          mode === 'ask' ? 'clarify' : 'refuse',
+        )
+        assert.deepEqual((await call('view_cart')).structuredContent, before)
+      }
+      const count = requests.length
+      assert.equal(
+        (await chat('yes', answer.preview.confirmation_id)).kind,
+        'placed',
+      )
+      assert.equal(requests.length, count)
+      for (const secret of [
+        token,
+        process.env.LLM_API_KEY,
+        answer.preview.confirmation_id,
+        before.address,
+      ])
+        assert(!JSON.stringify(requests).includes(secret))
+    },
+  )
 })

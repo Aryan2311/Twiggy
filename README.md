@@ -19,6 +19,14 @@ Open http://127.0.0.1:3000. Defaults work without keys. Copy [.env.example](.env
 
 Try “spicy vegetarian under ₹300 in 30 min, no peanuts”. Inspect the trace and preview. Try “make it two” to exercise the budget check. Try “spicy paneer”, then “swap the paneer for something less spicy”. Say “yes” only after reviewing. Use “track”, “cancel order”, “my usual”, “clear cart” or “preview order”.
 
+## Enable tool-calling recommendations
+
+The default planner runs offline. To enable a model, copy .env.example to .env and set LLM_URL to a full Chat Completions endpoint, LLM_MODEL to a tool-capable model ID and LLM_API_KEY to the server-side key. Remote endpoints require HTTPS. Localhost and 127.0.0.1 also support HTTP and keyless servers. The model must support required function calls with JSON arguments. Restart the server after editing .env.
+
+Run `npm run check:model` for one synthetic request through Genie, MCP and an in-memory database. This uses up to two provider requests, may incur fees and stops at preview. The regular test suite uses a local provider fixture. The 40-case evaluation always runs offline.
+
+With model mode enabled, the provider receives the new search message and up to 20 filtered dish summaries. Do not enter private information in chat. The app does not attach stored addresses, account tokens or confirmation IDs to model messages. Explicit checkout and order management stay local. If the provider fails or returns an invalid tool call, Genie declines the recommendation.
+
 ## Connect an MCP client
 
 Issue a fresh 24-hour bearer token from PowerShell. Replace the base URL with the HTTPS deployment when available.
@@ -69,7 +77,7 @@ Failures 5, 15, 20, 29 and 34 remain in the denominator. Ten paneer biryanis can
 ## Feature status and limitations
 
 - M1–M3 implemented locally with persistent user state, filtered menus, typed MCP tools and simulated tracking.
-- M4 uses a deterministic language parser and MCP planner. It supports common English order phrases, limited Hinglish, single-dish edits, clarifications and preview approval. New recommendations replace the cart. It can miss unfamiliar phrasing, compound exclusions and multiple dishes. Save dietary restrictions in the profile. No LLM is connected.
+- M4 supports optional tool-calling recommendations, offline parsing, single-dish edits, clarifications and preview approval. New recommendations replace the cart. It can miss unfamiliar phrasing, compound exclusions and multiple dishes. Save dietary restrictions in the profile.
 - M5 checks profile constraints in commerce on every mutation and checkout. Only listed seed allergens are known. Cross-contact and unlisted ingredients are unknown.
 - M6 includes all 40 prompts. Streaming replies, expandable tool calls, last single-order reuse and SSE status updates are available. Voice dictation depends on browser support and has not been verified. No group orders or voice output.
 - The simulator advances every 15 seconds independent of displayed ETA. There are no payments, taxes, delivery fees or real deliveries.
@@ -87,6 +95,6 @@ Container build and public deployment remain unverified. Before exposing publicl
 
 ## AI usage log
 
-OpenAI Codex generated the implementation, UI illustration, tests and documentation from the supplied brief and dataset. Codex ran the local checks, used Inspector and browser verification, diagnosed incorrect dish matches and revised the search logic. The runtime uses no model API. A human review and walkthrough are still required.
+OpenAI Codex generated the implementation, UI illustration, tests and documentation from the supplied brief and dataset. Codex ran the local checks, used Inspector and browser verification, diagnosed incorrect dish matches and revised the search logic. Codex added the optional model planner and tested the protocol with a local fixture. Live model quality remains unverified. A human review and walkthrough are still required.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the transaction flow and trade-offs.

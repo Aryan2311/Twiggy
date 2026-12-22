@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "test": "node --test",
-    "eval": "node eval.js"
+    "eval": "node eval.js",
+    "check:model": "node --env-file-if-exists=.env check-model.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

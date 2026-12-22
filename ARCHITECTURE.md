@@ -5,6 +5,7 @@ flowchart TD
   Web[Genie browser] -->|chat and profile| API[Express]
   API --> Planner[Genie parser and planner]
   Planner --> Client[Official MCP client]
+  Planner <-->|Optional typed function calls| Model[Chat Completions endpoint]
   Client -->|loopback HTTP with user token| MCP[POST /mcp]
   External[External MCP client] -->|Streamable HTTP with bearer token| MCP
   MCP --> Commerce[Validated commerce operations]
@@ -33,4 +34,4 @@ SQLite users contain a UUID, optional unique email, salted scrypt password verif
 
 A single process hosts HTTP, MCP and Genie. Loopback MCP adds latency and keeps the same protocol and schemas for both clients. Stateless per-request transports avoid session routing. SQLite with JSON snapshots makes checkout atomic and easy to reproduce. Synchronous writes serialize unrelated users and rewriting long order histories will eventually be expensive. For scale, separate carts, confirmations and order lines in a transactional database and move events to a durable stream.
 
-The deterministic planner needs no network model, gives reproducible traces and limits injection exposure. Its vocabulary and context are narrow. A future model could propose typed search filters while leaving mutations, approvals and validation under server control. Before production, add account recovery, rate limits, session cleanup, per-device offer state and a trusted approval channel for external clients.
+The offline planner gives reproducible traces but has a narrow vocabulary. When configured, planner.js asks the model for a typed search or clarification. Genie combines explicit constraints and model suggestions, unions allergen exclusions and executes the search through MCP. A second call can clarify or select a dish ID from a request-specific enum. Only validated results reach cart mutation. Each model call has a ten-second timeout. Provider errors stop the recommendation. Edits, checkout and order management stay deterministic. Before production, add account recovery, rate limits, provider spending limits, session cleanup, per-device offer state and a trusted approval channel for external clients.

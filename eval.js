@@ -2,6 +2,9 @@ import data from './twiggy_genie_v1/intents.json' with { type: 'json' }
 import dishes from './twiggy_genie_v1/dishes.json' with { type: 'json' }
 import restaurants from './twiggy_genie_v1/restaurants.json' with { type: 'json' }
 process.env.DB_PATH = ':memory:'
+// Keep the published baseline isolated from paid providers and developer secrets.
+for (const key of ['LLM_URL', 'LLM_MODEL', 'LLM_API_KEY'])
+  delete process.env[key]
 process.env.PORT = '0'
 const { server } = await import('./server.js')
 await new Promise((r) => server.on('listening', r))

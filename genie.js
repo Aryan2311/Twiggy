@@ -1,4 +1,9 @@
+import { planner } from './planner.js'
 const ask = (text) => ({ kind: 'clarify', text })
+const unavailable = () =>
+  refuse(
+    'I couldn’t verify a recommendation. Please retry. Your cart hasn’t changed.',
+  )
 const refuse = (text) => ({ kind: 'refuse', text })
 function review(p, again = false) {
   return {
@@ -75,7 +80,7 @@ export async function respond(raw, s, call, confirmation) {
     /\b(?:for|make it|change to|order|get|add)\s+(\d+|one|two|three|four|do|teen)\b|^(\d+)\s+/,
   )
   const word = count?.[1] || count?.[2]
-  const q = word
+  let q = word
     ? ({ one: 1, two: 2, three: 3, four: 4, do: 2, teen: 3 }[word] ??
       Number(word))
     : t === 'double it'
@@ -171,10 +176,39 @@ export async function respond(raw, s, call, confirmation) {
   const words = queryText.match(
     /\b(?:chicken|egg|mutton|prawn|fish|crab|paneer|biryani|rice|fried|dosa|masala|idli|upma|vada|pav|chaat|noodles|manchurian|tikka|salad|dal|paratha|chole|curry|brownie|rasmalai|gulab|jamun|chikki|khichdi|thali|roll|bhel|puri|lemon|desserts?|chinese|healthy|seafood|south indian|north indian|street food)\b/g,
   )
-  const query = from?.[1] || words?.join(' ') || ''
+  let query = from?.[1] || words?.join(' ') || ''
   if (!from && /biryani|rice|paneer|chicken|egg|dosa|prawn|roll/.test(query))
     f.dish_query = query
+  let model, plan
+  if (!editing) {
+    try {
+      model = planner(raw)
+      if (model) {
+        plan = await model.search()
+        if (plan.question) return ask(plan.question)
+        const {
+          quantity,
+          max_total,
+          exclude_allergens,
+          query: term,
+          ...filters
+        } = plan.input
+        if (!word && quantity) q = quantity
+        if (max_total)
+          f.max_price = Math.min(max_total, f.max_price ?? Infinity)
+        if (!query) query = term || ''
+        // Explicitly parsed constraints always win over model suggestions.
+        for (const [key, value] of Object.entries(filters)) f[key] ??= value
+        f.exclude_allergens = [
+          ...new Set([...exclusions, ...(exclude_allergens || [])]),
+        ]
+      }
+    } catch {
+      return unavailable()
+    }
+  }
   if (
+    !model &&
     !query &&
     !budget &&
     !eta &&
@@ -187,7 +221,17 @@ export async function respond(raw, s, call, confirmation) {
   const search = { ...f, query, limit: 20 }
   if (Number.isFinite(cap)) search.max_price = Math.floor(cap / q)
   const { dishes } = await call('search_restaurants', search)
-  const d = dishes.find((d) => !editing || d.id !== old.id)
+  let d = dishes.find((d) => !editing || d.id !== old.id)
+  if (model && d) {
+    try {
+      const selected = await model.select(plan.id, dishes)
+      if (selected.question) return ask(selected.question)
+      d = dishes.find((item) => item.id === selected.input.dish_id)
+      if (!d) return unavailable()
+    } catch {
+      return unavailable()
+    }
+  }
   if (!d) {
     const alternative = { ...search, query: '', limit: 1 }
     delete alternative.dish_query
