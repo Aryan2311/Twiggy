@@ -140,7 +140,14 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
         }
         const last = payload.messages.at(-1)
         let name = 'search_restaurants',
-          args = { veg: false, max_total: 900, max_eta: 100, min_spice: 1 }
+          args = {
+            query: 'spicy vegetarian',
+            cuisine: 'Chinese',
+            veg: false,
+            max_total: 900,
+            max_eta: 100,
+            min_spice: 1,
+          }
         if (last.role === 'tool') {
           name = 'select_dish'
           args = {

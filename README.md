@@ -95,6 +95,6 @@ Container build and public deployment remain unverified. Before exposing publicl
 
 ## AI usage log
 
-OpenAI Codex generated the implementation, UI illustration, tests and documentation from the supplied brief and dataset. Codex ran the local checks, used Inspector and browser verification, diagnosed incorrect dish matches and revised the search logic. Codex added the optional model planner and tested the protocol with a local fixture. Live model quality remains unverified. A human review and walkthrough are still required.
+OpenAI Codex generated the implementation, UI illustration, tests and documentation from the supplied brief and dataset. Codex ran the local checks, used Inspector and browser verification, diagnosed incorrect dish matches and revised the search logic. Codex added the optional model planner and tested the protocol with a local fixture. A live Groq check with openai/gpt-oss-20b exposed an overly literal search for “spicy vegetarian”. After separating preferences from menu keywords, the Bengaluru check reached preview at ₹272 and 18 minutes. The 40-case results above are still offline. A human review and walkthrough are still required.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the transaction flow and trade-offs.

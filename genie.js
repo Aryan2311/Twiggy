@@ -196,7 +196,19 @@ export async function respond(raw, s, call, confirmation) {
         if (!word && quantity) q = quantity
         if (max_total)
           f.max_price = Math.min(max_total, f.max_price ?? Infinity)
-        if (!query) query = term || ''
+        const keywords = (text) =>
+          text
+            ?.replace(
+              /\b(?:spicy|mild|vegetarian|veg|jain|food|meal|something)\b/gi,
+              '',
+            )
+            .trim()
+            .replace(/\s+/g, ' ')
+        if (!query) query = keywords(term) || ''
+        if (filters.dish_query)
+          filters.dish_query = keywords(filters.dish_query)
+        if (filters.cuisine && !t.includes(filters.cuisine.toLowerCase()))
+          delete filters.cuisine
         // Explicitly parsed constraints always win over model suggestions.
         for (const [key, value] of Object.entries(filters)) f[key] ??= value
         f.exclude_allergens = [
