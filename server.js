@@ -1,5 +1,5 @@
 import express from 'express'
-import { DatabaseSync } from 'node:sqlite'
+import { openStorage } from './storage.js'
 import {
   randomBytes,
   randomUUID,
@@ -17,49 +17,21 @@ import { profile, tools, run, status } from './commerce.js'
 import { respond } from './genie.js'
 
 const app = express()
-const db = new DatabaseSync(process.env.DB_PATH || 'twiggy.sqlite')
-db.exec(
-  'CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE,password TEXT,state TEXT); CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,uid TEXT,expires INTEGER)',
-)
+const storage = await openStorage()
+const { get, mutate } = storage
 const hash = (t) => createHash('sha256').update(t).digest('hex')
-const get = (id) =>
-  JSON.parse(db.prepare('SELECT state FROM users WHERE id=?').get(id).state)
-function mutate(id, fn, turn) {
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    const s = get(id)
-    if (turn && turn.revision !== (s.revision ?? 0))
-      throw Error(
-        'Your cart or profile changed. Review the current cart and retry.',
-      )
-    const result = fn(s)
-    s.revision = (s.revision ?? 0) + 1
-    db.prepare('UPDATE users SET state=? WHERE id=?').run(JSON.stringify(s), id)
-    db.exec('COMMIT')
-    if (turn) turn.revision = s.revision
-    return result
-  } catch (e) {
-    db.exec('ROLLBACK')
-    throw e
-  }
-}
-function register(p, email = null, password = null) {
+async function register(p, email = null, password = null) {
   const id = randomUUID()
-  db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(
-    id,
-    email,
-    password,
-    JSON.stringify({ profile: profile.parse(p), orders: [], lines: [] }),
-  )
+  await storage.addUser(id, email, password, {
+    profile: profile.parse(p),
+    orders: [],
+    lines: [],
+  })
   return id
 }
-function session(id) {
+async function session(id) {
   const token = randomBytes(32).toString('hex')
-  db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(
-    hash(token),
-    id,
-    Date.now() + 86400000,
-  )
+  await storage.addSession(hash(token), id, Date.now() + 86400000)
   return { token }
 }
 const message = (e) =>
@@ -75,17 +47,23 @@ app.use((req, res, next) => {
     return res.sendStatus(403)
   next()
 })
-app.post('/api/eval/token', (req, res) => res.json(session(register(req.body))))
+app.post('/api/eval/token', async (req, res) =>
+  res.json(await session(await register(req.body))),
+)
 app.post(['/api/signup', '/api/login'], async (req, res) => {
   const email = z.string().email().max(180).parse(req.body.email).toLowerCase()
   const password = z.string().min(8).max(128).parse(req.body.password)
-  const user = db.prepare('SELECT * FROM users WHERE email=?').get(email)
+  const user = await storage.findUser(email)
   const salt = user?.password.split('.')[0] ?? randomUUID()
   const key = await promisify(scrypt)(password, salt, 64)
   if (req.path.endsWith('signup') && !user)
     return res.json(
-      session(
-        register(req.body.profile, email, salt + '.' + key.toString('hex')),
+      await session(
+        await register(
+          req.body.profile,
+          email,
+          salt + '.' + key.toString('hex'),
+        ),
       ),
     )
   if (
@@ -96,24 +74,20 @@ app.post(['/api/signup', '/api/login'], async (req, res) => {
     return res
       .status(401)
       .json({ error: 'Invalid login or email already registered.' })
-  res.json(session(user.id))
+  res.json(await session(user.id))
 })
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
   req.token = req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/i)?.[1]
-  req.uid =
-    req.token &&
-    db
-      .prepare('SELECT uid FROM sessions WHERE hash=? AND expires>?')
-      .get(hash(req.token), Date.now())?.uid
+  req.uid = req.token && (await storage.authenticate(hash(req.token)))
   if (!req.uid) return res.status(401).json({ error: 'Sign in again.' })
   next()
 })
-app.post('/api/logout', (req, res) => {
-  db.prepare('DELETE FROM sessions WHERE hash=?').run(hash(req.token))
+app.post('/api/logout', async (req, res) => {
+  await storage.logout(hash(req.token))
   res.json({})
 })
-app.get('/api/me', (req, res) => {
-  const s = get(req.uid),
+app.get('/api/me', async (req, res) => {
+  const s = await get(req.uid),
     o = s.orders[0]
   res.json({
     profile: s.profile,
@@ -121,9 +95,9 @@ app.get('/api/me', (req, res) => {
     latest: o && { ...o, status: status(o) },
   })
 })
-app.put('/api/profile', (req, res) =>
+app.put('/api/profile', async (req, res) =>
   res.json(
-    mutate(req.uid, (s) => {
+    await mutate(req.uid, (s) => {
       Object.assign(s, {
         profile: profile.parse(req.body),
         lines: [],
@@ -141,13 +115,13 @@ const reads = new Set([
   'view_cart',
   'track_order',
 ])
-function execute(uid, name, args, turn) {
-  if (reads.has(name)) return run(get(uid), name, args)
+async function execute(uid, name, args, turn) {
+  if (reads.has(name)) return run(await get(uid), name, args)
   return mutate(uid, (s) => run(s, name, args), turn)
 }
 for (const name of Object.keys(tools))
-  app.post('/api/' + name, (req, res) =>
-    res.json(execute(req.uid, name, req.body ?? {})),
+  app.post('/api/' + name, async (req, res) =>
+    res.json(await execute(req.uid, name, req.body ?? {})),
   )
 function createMcp(uid, turn) {
   const mcp = new McpServer({ name: 'twiggy', version: '1.0.0' })
@@ -161,9 +135,9 @@ function createMcp(uid, turn) {
         inputSchema: z.object(inputSchema).strict(),
         outputSchema: z.object(outputSchema),
       },
-      (args) => {
+      async (args) => {
         try {
-          const data = execute(uid, name, args, turn)
+          const data = await execute(uid, name, args, turn)
           return {
             content: [{ type: 'text', text: JSON.stringify(data) }],
             structuredContent: data,
@@ -193,15 +167,26 @@ app.all('/mcp', (_, res) => res.sendStatus(405))
 app.get('/api/events', (req, res) => {
   res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
   let last = ''
-  function tick() {
-    const o = get(req.uid).orders[0]
-    const data = JSON.stringify(o ? { ...o, status: status(o) } : null)
-    res.write(data === last ? ': tick\n\n' : 'data: ' + data + '\n\n')
-    last = data
+  let timer
+  const until = Date.now() + 55000
+  async function tick() {
+    try {
+      const o = (await get(req.uid)).orders[0]
+      if (res.destroyed) return
+      const data = JSON.stringify(o ? { ...o, status: status(o) } : null)
+      res.write(data === last ? ': tick\n\n' : 'data: ' + data + '\n\n')
+      last = data
+      if (Date.now() >= until) return res.end()
+      timer = setTimeout(
+        tick,
+        o && !['CANCELLED', 'DELIVERED'].includes(status(o)) ? 2000 : 12000,
+      )
+    } catch {
+      res.end()
+    }
   }
-  tick()
-  const timer = setInterval(tick, 2000)
-  res.on('close', () => clearInterval(timer))
+  res.on('close', () => clearTimeout(timer))
+  void tick()
 })
 const busy = new Set()
 app.post('/api/chat', async (req, res) => {
@@ -213,7 +198,7 @@ app.post('/api/chat', async (req, res) => {
   const send = (data) => res.write(JSON.stringify(data) + '\n')
   const client = new Client({ name: 'genie', version: '1.0.0' })
   try {
-    const state = get(req.uid)
+    const state = await get(req.uid)
     const turn = { revision: state.revision ?? 0 }
     const mcp = createMcp(req.uid, turn)
     const [local, remote] = InMemoryTransport.createLinkedPair()
@@ -226,7 +211,7 @@ app.post('/api/chat', async (req, res) => {
       return result.structuredContent
     }
     if (state.offer)
-      mutate(
+      await mutate(
         req.uid,
         (s) => {
           s.offer = null
@@ -235,7 +220,7 @@ app.post('/api/chat', async (req, res) => {
       )
     const out = await respond(text, state, call, req.body.confirmation_id)
     if (out.offer)
-      mutate(
+      await mutate(
         req.uid,
         (s) => {
           s.offer = out.offer
@@ -269,3 +254,5 @@ export const server = app.listen(
   '0.0.0.0',
   () => console.log('Twiggy on port', server.address().port),
 )
+
+server.once('close', () => storage.close())

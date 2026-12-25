@@ -13,7 +13,17 @@ npm run eval
 npm start
 ```
 
-Open http://127.0.0.1:3000. Defaults work without keys. Copy [.env.example](.env.example) to .env to override PORT or DB_PATH. Use a writable persistent database path.
+Open http://127.0.0.1:3000. Defaults work without keys. Copy [.env.example](.env.example) to .env to override PORT or DB_PATH.
+
+## PostgreSQL and Neon
+
+Set DATABASE_URL in the private .env file to the pooled PostgreSQL URL from Neon and restart the app. The server verifies TLS for remote connections and creates twiggy_users and twiggy_sessions on startup. The role needs permission to create these tables and their index. Never publish the URL or put it in browser code. In production, use the hosting provider's secret settings.
+
+Without DATABASE_URL, local development uses SQLite. Vercel requires DATABASE_URL. Switching databases starts a separate user store. Local accounts and sessions are not uploaded. Clear the old browser session or sign in again after switching. Restaurant and dish IDs still come from the versioned dataset.
+
+- Run `npm run test:pg` to launch a temporary loopback PostgreSQL cluster and exercise the suite without cloud credentials. The embedded server requires a supported platform and a non-root account.
+- Run `npm run check:db` explicitly to verify the configured database. It creates a synthetic guest and one simulated order across three fresh local server processes. This check passed with Neon PostgreSQL 17 in Singapore.
+- Codex implemented both adapters and corrected JSONB key-order sensitivity discovered in the PostgreSQL checkout tests.
 
 **Test logins** — Opening a new private session creates an isolated guest in Bengaluru with a vegetarian profile. No shared password is needed. For a returning user choose Sign in → Create an account, enter a unique test email and password of at least eight characters, then sign out and sign back in. Guest carts do not transfer. Use fictional addresses. Profile edits clear your cart.
 
@@ -88,7 +98,7 @@ Failures 5, 15, 20, 29 and 34 remain in the denominator. Ten paneer biryanis can
 
 ## Deployment
 
-Use one long-running Node instance behind HTTPS with persistent disk, preserved Host header and streaming enabled. Set DB_PATH to a writable path on the volume. A Dockerfile is included.
+Use DATABASE_URL for hosted deployments. Preserve the Host header and enable streaming. For local Docker with SQLite, mount a writable persistent volume. A Dockerfile is included.
 
 ```sh
 docker build -t twiggy .

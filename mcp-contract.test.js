@@ -5,6 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 
 let server, base
 before(async () => {
+  process.env.DATABASE_URL = process.env.TWIGGY_TEST_DATABASE_URL || ''
   process.env.DB_PATH = ':memory:'
   process.env.PORT = '0'
   server = (await import('./server.js')).server

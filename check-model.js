@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { planner } from './planner.js'
 
 assert(planner(''), 'Configure LLM_URL and LLM_MODEL in .env first.')
+delete process.env.DATABASE_URL
 process.env.DB_PATH = ':memory:'
 process.env.PORT = '0'
 const { server } = await import('./server.js')

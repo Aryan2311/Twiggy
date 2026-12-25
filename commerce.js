@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import restaurants from './twiggy_genie_v1/restaurants.json' with { type: 'json' }
 import dishes from './twiggy_genie_v1/dishes.json' with { type: 'json' }
@@ -315,8 +316,7 @@ export function run(s, name, input, now = Date.now()) {
     )
     const c = summary()
     check(
-      c.total === t.total &&
-        JSON.stringify(c.items) === JSON.stringify(t.items),
+      c.total === t.total && isDeepStrictEqual(c.items, t.items),
       'Cart changed.',
     )
     if (t.requires_second_confirmation) return { second_preview: issue(true) }

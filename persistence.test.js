@@ -6,13 +6,19 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-test('a fresh process recovers the session, cart and order from disk', async (t) => {
+test('a fresh process recovers the session, cart and order', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'twiggy-test-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   let token, orderId
   for (let pass = 0; pass < 3; pass++) {
     const child = spawn(process.execPath, ['server.js'], {
-      env: { ...process.env, PORT: '0', DB_PATH: join(dir, 'test.sqlite') },
+      env: {
+        ...process.env,
+        DATABASE_URL: process.env.TWIGGY_TEST_DATABASE_URL || '',
+        LLM_API_KEY: '',
+        PORT: '0',
+        DB_PATH: join(dir, 'test.sqlite'),
+      },
       stdio: ['ignore', 'pipe', 'inherit'],
     })
     const closed = once(child, 'close')
@@ -32,7 +38,7 @@ test('a fresh process recovers the session, cart and order from disk', async (t)
             ...(token ? { Authorization: 'Bearer ' + token } : {}),
           },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(15000),
         })
         assert.equal(response.status, 200)
         return response.json()

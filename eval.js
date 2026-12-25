@@ -1,6 +1,7 @@
 import data from './twiggy_genie_v1/intents.json' with { type: 'json' }
 import dishes from './twiggy_genie_v1/dishes.json' with { type: 'json' }
 import restaurants from './twiggy_genie_v1/restaurants.json' with { type: 'json' }
+delete process.env.DATABASE_URL
 process.env.DB_PATH = ':memory:'
 // Keep the published baseline isolated from paid providers and developer secrets.
 for (const key of ['LLM_URL', 'LLM_MODEL', 'LLM_API_KEY'])

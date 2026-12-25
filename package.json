@@ -8,6 +8,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "test": "node --test",
+    "test:pg": "node postgres-check.js",
+    "check:db": "node --env-file-if-exists=.env check-db.js",
     "eval": "node eval.js",
     "check:model": "node --env-file-if-exists=.env check-model.js"
   },
@@ -16,9 +18,11 @@
     "@langchain/langgraph": "^1.8.2",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "express": "^5.3.0",
+    "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "embedded-postgres": "^19.0.0-beta.20",
     "prettier": "^3.10.3"
   }
 }

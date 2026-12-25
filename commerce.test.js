@@ -50,6 +50,7 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
   process.env.PORT = '0'
   for (const key of ['LLM_URL', 'LLM_MODEL', 'LLM_API_KEY'])
     delete process.env[key]
+  process.env.DATABASE_URL = process.env.TWIGGY_TEST_DATABASE_URL || ''
   process.env.DB_PATH = ':memory:'
   const { server } = await import('./server.js')
   await new Promise((r) => server.on('listening', r))
