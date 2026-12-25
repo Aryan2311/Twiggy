@@ -10,6 +10,7 @@
     "test": "node --test",
     "test:pg": "node postgres-check.js",
     "check:db": "node --env-file-if-exists=.env check-db.js",
+    "check:deploy": "node check-deploy.js",
     "eval": "node eval.js",
     "check:model": "node --env-file-if-exists=.env check-model.js"
   },

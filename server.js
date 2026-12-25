@@ -249,10 +249,11 @@ app.use((err, req, res, next) =>
         : 'Invalid request or unavailable action.',
   }),
 )
-export const server = app.listen(
-  Number(process.env.PORT ?? 3000),
-  '0.0.0.0',
-  () => console.log('Twiggy on port', server.address().port),
-)
+export default app
+export const server = process.env.VERCEL
+  ? null
+  : app.listen(Number(process.env.PORT ?? 3000), '0.0.0.0', () =>
+      console.log('Twiggy on port', server.address().port),
+    )
 
-server.once('close', () => storage.close())
+server?.once('close', () => storage.close())

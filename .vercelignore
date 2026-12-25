@@ -1,0 +1,12 @@
+.env*
+.git/
+.vercel/
+node_modules/
+*.sqlite*
+*.log
+*.test.js
+check-*.js
+postgres-check.js
+eval.js
+twiggy_genie_v1/*.csv
+twiggy_genie_v1/intents.json

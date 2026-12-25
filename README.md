@@ -98,6 +98,10 @@ Failures 5, 15, 20, 29 and 34 remain in the denominator. Ten paneer biryanis can
 
 ## Deployment
 
+Vercel uses the default Express export from server.js. The local listener runs only outside Vercel. The deployment targets Singapore near Neon. Set DATABASE_URL as a sensitive Production variable before the first build. Keep the optional model variables unset for offline mode or configure all three with a fresh key. Never upload .env. The static interface lives in public/.
+
+After deployment, run `npm run check:deploy -- https://your-production-host` from the repository. The check uses no browser cookies or protection bypass. It opens the app, checks health, creates a synthetic guest, lists the eight tools via Streamable HTTP, checks an allergen rejection and previews a cart. It signs out without placing an order.
+
 Use DATABASE_URL for hosted deployments. Preserve the Host header and enable streaming. For local Docker with SQLite, mount a writable persistent volume. A Dockerfile is included.
 
 ```sh
