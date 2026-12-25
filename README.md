@@ -25,6 +25,8 @@ The default planner runs offline. To enable a model, copy .env.example to .env a
 
 Run `npm run check:model` for one synthetic request through Genie, MCP and an in-memory database. This uses up to two provider requests, may incur fees and stops at preview. The regular test suite uses a local provider fixture. The 40-case evaluation always runs offline.
 
+Genie uses LangGraph.js to route each turn. Search and checkout use the official MCP client over linked in-process transports. External clients use Streamable HTTP at /mcp. Both paths share one tool registry and the same per-user transaction rules. Codex implemented the graph and tested concurrent edits, including a separate HTTP client changing the cart during model selection.
+
 With model mode enabled, the provider receives the new search message and up to 20 filtered dish summaries. Do not enter private information in chat. The app does not attach stored addresses, account tokens or confirmation IDs to model messages. Explicit checkout and order management stay local. If the provider fails or returns an invalid tool call, Genie declines the recommendation.
 
 ## Connect an MCP client
@@ -67,7 +69,7 @@ Run npm run eval with no running server required. The harness starts a temporary
 | Task success | 35/40 (87.5%) |
 | Measured constraint violations | 0 |
 | Mean MCP calls per intent | 1.825 |
-| Mean chat latency | 30 ms |
+| Mean chat latency | 13 ms |
 | Model cost | USD 0 |
 
 Latency includes streaming consumption with visual pacing disabled, excluding user creation and scoring. No paid model or hosting was used. Repeated prompts vary by city. The checks cover profile diet and allergens, budget, availability, city, premature orders, selected quantity and dish checks, and the first prompt’s spice and ETA. These results do not predict hidden-test performance or certify allergy safety.

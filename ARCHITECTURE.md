@@ -3,11 +3,11 @@
 ```mermaid
 flowchart TD
   Web[Genie browser] -->|chat and profile| API[Express]
-  API --> Planner[Genie parser and planner]
+  API --> Planner[Genie LangGraph workflow]
   Planner --> Client[Official MCP client]
   Planner <-->|Optional typed function calls| Model[Chat Completions endpoint]
-  Client -->|loopback HTTP with user token| MCP[POST /mcp]
-  External[External MCP client] -->|Streamable HTTP with bearer token| MCP
+  Client -->|Linked SDK transports| MCP[User-scoped MCP server]
+  External[External MCP client] -->|Streamable HTTP POST /mcp with bearer token| MCP
   MCP --> Commerce[Validated commerce operations]
   API -->|REST actions| Commerce
   Commerce --> Seed[Restaurant and dish maps]
@@ -15,6 +15,22 @@ flowchart TD
   DB --> Sim[Elapsed time simulator]
   Sim -->|SSE| Web
 ```
+
+## Conversation flow
+
+```mermaid
+flowchart LR
+  Interpret -->|Recommendation| Search --> Select
+  Select -->|Match| UpdateCart --> Preview --> Stop
+  Select -->|No match| Alternative --> Stop
+  Select -->|Need detail| Stop
+  Interpret -->|Edit or accept alternative| UpdateCart
+  Interpret -->|Review| Preview
+  Interpret -->|Explicit approval with current ID| Checkout --> Stop
+  Interpret -->|Clarify, refuse, clear, track or cancel| Stop
+```
+
+Each request runs a bounded LangGraph.js workflow. A preview always ends the turn. No edge connects preview directly to checkout. A second confirmation also ends its turn. The next message reads durable commerce state again. This avoids keeping a worker open while the customer decides. There is no second graph checkpoint store containing competing versions of the cart. The model can propose search filters and choose from returned IDs. It cannot route a request to checkout.
 
 ## State and trust boundaries
 
@@ -32,6 +48,8 @@ SQLite users contain a UUID, optional unique email, salted scrypt password verif
 
 ## Trade-offs
 
-A single process hosts HTTP, MCP and Genie. Loopback MCP adds latency and keeps the same protocol and schemas for both clients. Stateless per-request transports avoid session routing. SQLite with JSON snapshots makes checkout atomic and easy to reproduce. Synchronous writes serialize unrelated users and rewriting long order histories will eventually be expensive. For scale, separate carts, confirmations and order lines in a transactional database and move events to a durable stream.
+A single process hosts HTTP, MCP and Genie. External clients authenticate over Streamable HTTP. Genie connects an official SDK client to the same server factory through linked in-memory transports, using the authenticated chat identity. This removes a localhost port dependency. Read operations skip writes. Each mutation increments the user state revision inside a SQLite transaction. Genie checks that revision before each write, so a slow recommendation cannot overwrite a concurrent edit from another MCP client.
+
+SQLite with JSON snapshots makes checkout atomic and easy to reproduce. Synchronous writes serialize unrelated users and rewriting long order histories will eventually be expensive. For Vercel, migrate durable state to PostgreSQL with conditional updates or row locking, export the app independently of the development listener and bound the lifetime of tracking streams. The current local database requires a persistent volume.
 
 The offline planner gives reproducible traces but has a narrow vocabulary. When configured, planner.js asks the model for a typed search or clarification. Genie combines explicit constraints and model suggestions, unions allergen exclusions and executes the search through MCP. A second call can clarify or select a dish ID from a request-specific enum. Only validated results reach cart mutation. Each model call has a ten-second timeout. Provider errors stop the recommendation. Edits, checkout and order management stay deterministic. Before production, add account recovery, rate limits, provider spending limits, session cleanup, per-device offer state and a trusted approval channel for external clients.

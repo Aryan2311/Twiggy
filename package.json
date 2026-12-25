@@ -12,6 +12,8 @@
     "check:model": "node --env-file-if-exists=.env check-model.js"
   },
   "dependencies": {
+    "@langchain/core": "^1.5.7",
+    "@langchain/langgraph": "^1.8.2",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "express": "^5.3.0",
     "zod": "^4.6.7"

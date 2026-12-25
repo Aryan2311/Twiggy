@@ -1,3 +1,4 @@
+import { Annotation, StateGraph, START, END } from '@langchain/langgraph'
 import { planner } from './planner.js'
 const ask = (text) => ({ kind: 'clarify', text })
 const unavailable = () =>
@@ -24,7 +25,8 @@ function review(p, again = false) {
       (again ? 'Confirm again?' : 'Say yes to place this order.'),
   }
 }
-export async function respond(raw, s, call, confirmation) {
+
+async function interpret(raw, s, call, confirmation) {
   const t = raw
     .toLowerCase()
     .trim()
@@ -32,21 +34,11 @@ export async function respond(raw, s, call, confirmation) {
   const p = s.profile
   if (/^(yes|confirm|haan|ha|place order|yes please)$/.test(t)) {
     if (!confirmation && s.offer && s.offer.expires > Date.now()) {
-      await call('add_to_cart', s.offer.args)
-      return review(await call('preview_order'))
+      return { edit: s.offer.args }
     }
     if (!confirmation || s.pending?.confirmation_id !== confirmation)
       return ask('Which cart should I confirm? Ask for a preview first.')
-    const result = await call('place_order', { confirmation_id: confirmation })
-    if (result.second_preview) return review(result.second_preview, true)
-    return {
-      kind: 'placed',
-      order: result.order,
-      text:
-        'Order placed at ' +
-        result.order.restaurant +
-        '. I’ll send updates here.',
-    }
+    return { approve: true }
   }
   if (/^(no|clear( cart)?|empty cart|nahi)$/.test(t)) {
     await call('add_to_cart', { action: 'clear' })
@@ -70,7 +62,7 @@ export async function respond(raw, s, call, confirmation) {
   if (/^(cart|view cart|preview( order)?|checkout)$/.test(t)) {
     if (!(await call('view_cart')).items.length)
       return ask('Your cart is empty. What are you craving?')
-    return review(await call('preview_order'))
+    return { preview: true }
   }
   const editing =
     /\b(make it|change to|swap|replace|less spicy|milder|double it)\b/.test(t)
@@ -94,19 +86,19 @@ export async function respond(raw, s, call, confirmation) {
       t,
     )
   ) {
-    await call('add_to_cart', { action: 'set', dish_id: old.id, quantity: q })
-    return review(await call('preview_order'))
+    return { edit: { action: 'set', dish_id: old.id, quantity: q } }
   }
   if (/^(my usual|reorder|usual|same again)$/.test(t)) {
     const o = s.orders.find((o) => o.status !== 'CANCELLED')
     if (!o || o.items.length !== 1)
       return ask('Which dish would you like to repeat?')
-    await call('add_to_cart', {
-      action: 'replace',
-      dish_id: o.items[0].id,
-      quantity: o.items[0].quantity,
-    })
-    return review(await call('preview_order'))
+    return {
+      edit: {
+        action: 'replace',
+        dish_id: o.items[0].id,
+        quantity: o.items[0].quantity,
+      },
+    }
   }
   const f = editing ? { ...s.constraints } : {}
   delete f.dish_query
@@ -232,7 +224,11 @@ export async function respond(raw, s, call, confirmation) {
   if (cap < q) return refuse('That quantity exceeds your budget.')
   const search = { ...f, query, limit: 20 }
   if (Number.isFinite(cap)) search.max_price = Math.floor(cap / q)
-  const { dishes } = await call('search_restaurants', search)
+
+  return { search, q, f, cap, editing, old, model, plan }
+}
+
+async function choose({ editing, old, model, plan, q, f }, dishes) {
   let d = dishes.find((d) => !editing || d.id !== old.id)
   if (model && d) {
     try {
@@ -244,46 +240,123 @@ export async function respond(raw, s, call, confirmation) {
       return unavailable()
     }
   }
-  if (!d) {
-    const alternative = { ...search, query: '', limit: 1 }
-    delete alternative.dish_query
-    const [option] = (await call('search_restaurants', alternative)).dishes
-    const question = option
-      ? 'Would you like ' +
-        q +
-        ' × ' +
-        option.name +
-        ' for ₹' +
-        q * option.price +
-        ' instead?'
-      : q > 1
-        ? 'Would you like fewer servings?'
-        : 'Would you like another dish?'
-    const out = refuse(
-      'No matching open kitchen in ' +
-        p.city +
-        ' fits your preferences' +
-        (Number.isFinite(cap) ? ' within ₹' + cap : '') +
-        '. ' +
-        question,
-    )
-    if (option)
-      out.offer = {
-        expires: Date.now() + 300000,
-        args: {
-          action: 'replace',
-          dish_id: option.id,
-          quantity: q,
-          constraints: f,
-        },
-      }
-    return out
+
+  if (!d) return { missing: true }
+  return {
+    edit: { dish_id: d.id, quantity: q, action: 'replace', constraints: f },
   }
-  await call('add_to_cart', {
-    dish_id: d.id,
-    quantity: q,
-    action: 'replace',
-    constraints: f,
-  })
-  return review(await call('preview_order'))
+}
+
+async function suggestAlternative({ search, q, f, cap }, p, call) {
+  const alternative = { ...search, query: '', limit: 1 }
+  delete alternative.dish_query
+  const [option] = (await call('search_restaurants', alternative)).dishes
+  const question = option
+    ? 'Would you like ' +
+      q +
+      ' × ' +
+      option.name +
+      ' for ₹' +
+      q * option.price +
+      ' instead?'
+    : q > 1
+      ? 'Would you like fewer servings?'
+      : 'Would you like another dish?'
+  const out = refuse(
+    'No matching open kitchen in ' +
+      p.city +
+      ' fits your preferences' +
+      (Number.isFinite(cap) ? ' within ₹' + cap : '') +
+      '. ' +
+      question,
+  )
+  if (option)
+    out.offer = {
+      expires: Date.now() + 300000,
+      args: {
+        action: 'replace',
+        dish_id: option.id,
+        quantity: q,
+        constraints: f,
+      },
+    }
+  return out
+}
+
+// Each invocation ends before waiting for the next user message. Commerce
+// owns the durable cart and approval state, including the second approval.
+const Turn = Annotation.Root({
+  decision: Annotation(),
+  candidates: Annotation(),
+  result: Annotation(),
+})
+
+function route({ decision }) {
+  if (decision.kind) return END
+  if (decision.approve) return 'checkout'
+  if (decision.preview) return 'preview'
+  if (decision.edit) return 'updateCart'
+  return 'search'
+}
+
+export async function respond(raw, s, call, confirmation) {
+  // Keep the authenticated MCP capability and credentials outside graph state.
+  const graph = new StateGraph(Turn)
+    .addNode('interpret', async () => ({
+      decision: await interpret(raw, s, call, confirmation),
+    }))
+    .addNode('search', async ({ decision }) => ({
+      candidates: (await call('search_restaurants', decision.search)).dishes,
+    }))
+    .addNode('select', async ({ decision, candidates }) => ({
+      result: await choose(decision, candidates),
+    }))
+    .addNode('alternative', async ({ decision }) => ({
+      result: await suggestAlternative(decision, s.profile, call),
+    }))
+    .addNode('updateCart', async ({ decision, result }) => {
+      await call('add_to_cart', result?.edit ?? decision.edit)
+      return { result: null }
+    })
+    .addNode('preview', async () => ({
+      result: review(await call('preview_order')),
+    }))
+    .addNode('checkout', async () => ({
+      result: await checkout(call, confirmation),
+    }))
+    .addEdge(START, 'interpret')
+    .addConditionalEdges('interpret', route, [
+      END,
+      'checkout',
+      'preview',
+      'updateCart',
+      'search',
+    ])
+    .addEdge('search', 'select')
+    .addConditionalEdges(
+      'select',
+      ({ result }) =>
+        result.missing ? 'alternative' : result.edit ? 'updateCart' : END,
+      ['alternative', 'updateCart', END],
+    )
+    .addEdge('updateCart', 'preview')
+    .addEdge('alternative', END)
+    .addEdge('preview', END)
+    .addEdge('checkout', END)
+    .compile()
+  const { result, decision } = await graph.invoke({ result: null })
+  return result ?? decision
+}
+
+async function checkout(call, confirmation) {
+  const result = await call('place_order', { confirmation_id: confirmation })
+  if (result.second_preview) return review(result.second_preview, true)
+  return {
+    kind: 'placed',
+    order: result.order,
+    text:
+      'Order placed at ' +
+      result.order.restaurant +
+      '. I’ll send updates here.',
+  }
 }
