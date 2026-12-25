@@ -61,6 +61,8 @@ The same actions accept JSON at POST /api/{tool_name}. POST /api/signup takes em
 
 ## Evaluation
 
+Run `npm test` for 20 automated checks. The 15 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
+
 Run npm run eval with no running server required. The harness starts a temporary server and in-memory SQLite, creates a fresh profile per supplied intent, sends the original text through HTTP chat and the SDK MCP client, then independently checks cart contents and absence of checkout. It stops at the initial answer. Separate tests cover follow-up edits and placement.
 
 | Local run, Node 22.16 | Result |

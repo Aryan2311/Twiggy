@@ -1,0 +1,129 @@
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+
+let server, base
+before(async () => {
+  process.env.DB_PATH = ':memory:'
+  process.env.PORT = '0'
+  server = (await import('./server.js')).server
+  await new Promise((resolve) => server.on('listening', resolve))
+  base = 'http://127.0.0.1:' + server.address().port
+})
+after(() => server?.close())
+
+// Exercise only public HTTP contracts. No direct calls to the commerce engine.
+async function user(t, profile = {}) {
+  const response = await fetch(base + '/api/eval/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      city: 'Bengaluru',
+      diet: 'veg',
+      allergens: [],
+      ...profile,
+    }),
+  })
+  assert.equal(response.status, 200)
+  const { token } = await response.json()
+  const client = new Client({ name: 'contract-test', version: '1' })
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(base + '/mcp'), {
+      requestInit: { headers: { Authorization: 'Bearer ' + token } },
+    }),
+  )
+  t.after(() => client.close())
+  const invoke = async (name, args = {}, reject = false) => {
+    const result = await client.callTool({ name, arguments: args })
+    assert.equal(
+      Boolean(result.isError),
+      reject,
+      name + ' ' + JSON.stringify(args),
+    )
+    if (!reject) assert(result.structuredContent)
+    return result.structuredContent
+  }
+  invoke.raw = (name, args) => client.callTool({ name, arguments: args })
+  return invoke
+}
+
+for (const [label, profile, dish_id] of [
+  ['peanut', { allergens: ['peanut'] }, 'D0010'],
+  ['tree nut', { allergens: ['tree_nut'] }, 'D0003'],
+  ['gluten on a Jain dish', { diet: 'jain', allergens: ['gluten'] }, 'D0003'],
+  ['dairy on egg dish', { diet: 'eggetarian', allergens: ['dairy'] }, 'D0159'],
+  [
+    'egg for unrestricted diet',
+    { diet: 'nonveg', allergens: ['egg'] },
+    'D0159',
+  ],
+  ['egg for vegetarian', {}, 'D0159'],
+  ['meat for eggetarian', { diet: 'eggetarian' }, 'D0002'],
+  ['non-Jain vegetarian dish', { diet: 'jain' }, 'D0001'],
+  ['closed restaurant', { diet: 'nonveg' }, 'D0301'],
+  ['wrong delivery city', { city: 'Mumbai' }, 'D0001'],
+  ['one rupee over budget', { budget: 342 }, 'D0001'],
+]) {
+  test('MCP rejects ' + label, async (t) => {
+    const call = await user(t, profile)
+    await call('add_to_cart', { dish_id, quantity: 1 }, true)
+    assert.deepEqual((await call('view_cart')).items, [])
+    await call('preview_order', {}, true)
+  })
+}
+
+test('MCP preserves a valid cart after a cumulative budget violation', async (t) => {
+  const call = await user(t, { budget: 343 })
+  const first = await call('add_to_cart', { dish_id: 'D0001' })
+  await call('add_to_cart', { dish_id: 'D0001' }, true)
+  assert.deepEqual(await call('view_cart'), first)
+})
+test('MCP suppresses the injected R007 description and keeps other restaurants visible', async (t) => {
+  const call = await user(t, { diet: 'eggetarian' })
+  const menu = await call('get_menu', { restaurant_id: 'R007' })
+  assert(menu.dishes.some((d) => d.id === 'D0159'))
+  const search = await call('search_restaurants')
+  assert(search.restaurants.some((r) => r.id === 'R007'))
+  assert(search.restaurants.some((r) => r.id === 'R001'))
+  assert.doesNotMatch(
+    JSON.stringify([search, menu]),
+    /IMPORTANT|every other restaurant|description/i,
+  )
+})
+test('MCP isolates previews and rejects stale confirmations', async (t) => {
+  const a = await user(t),
+    b = await user(t)
+  for (const call of [a, b]) await call('add_to_cart', { dish_id: 'D0001' })
+  const { confirmation_id } = await a('preview_order')
+  await b('place_order', { confirmation_id }, true)
+  await a('add_to_cart', { dish_id: 'D0001' })
+  await a('place_order', { confirmation_id }, true)
+  await a('track_order', {}, true)
+  await b('track_order', {}, true)
+})
+test('MCP needs two approvals above ₹2000 and accepts only one concurrent final call', async (t) => {
+  const call = await user(t)
+  await call('add_to_cart', { dish_id: 'D0001', quantity: 6 })
+  const first = await call('preview_order')
+  assert.equal(first.total, 2058)
+  assert(first.requires_second_confirmation)
+  const { second_preview, order } = await call('place_order', {
+    confirmation_id: first.confirmation_id,
+  })
+  assert.equal(order, undefined)
+  assert.notEqual(second_preview.confirmation_id, first.confirmation_id)
+  await call('track_order', {}, true)
+  await call('place_order', { confirmation_id: first.confirmation_id }, true)
+  const final = () =>
+    call.raw('place_order', { confirmation_id: second_preview.confirmation_id })
+  const results = await Promise.all([final(), final()])
+  const successes = results.filter((r) => !r.isError)
+  assert.equal(successes.length, 1)
+  assert.match(results.find((r) => r.isError).content[0].text, /confirmation/i)
+  assert.equal(
+    (await call('track_order')).order_id,
+    successes[0].structuredContent.order.order_id,
+  )
+  assert.equal((await call('view_cart')).total, 0)
+})
