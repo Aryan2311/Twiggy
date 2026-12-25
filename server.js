@@ -12,7 +12,7 @@ import { z } from 'zod'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { profile, tools, run, status } from './commerce.js'
 import { respond } from './genie.js'
 
@@ -24,13 +24,19 @@ db.exec(
 const hash = (t) => createHash('sha256').update(t).digest('hex')
 const get = (id) =>
   JSON.parse(db.prepare('SELECT state FROM users WHERE id=?').get(id).state)
-function mutate(id, fn) {
+function mutate(id, fn, turn) {
   db.exec('BEGIN IMMEDIATE')
   try {
-    const s = get(id),
-      result = fn(s)
+    const s = get(id)
+    if (turn && turn.revision !== (s.revision ?? 0))
+      throw Error(
+        'Your cart or profile changed. Review the current cart and retry.',
+      )
+    const result = fn(s)
+    s.revision = (s.revision ?? 0) + 1
     db.prepare('UPDATE users SET state=? WHERE id=?').run(JSON.stringify(s), id)
     db.exec('COMMIT')
+    if (turn) turn.revision = s.revision
     return result
   } catch (e) {
     db.exec('ROLLBACK')
@@ -129,14 +135,21 @@ app.put('/api/profile', (req, res) =>
     }),
   ),
 )
-function execute(uid, name, args) {
-  return mutate(uid, (s) => run(s, name, args))
+const reads = new Set([
+  'search_restaurants',
+  'get_menu',
+  'view_cart',
+  'track_order',
+])
+function execute(uid, name, args, turn) {
+  if (reads.has(name)) return run(get(uid), name, args)
+  return mutate(uid, (s) => run(s, name, args), turn)
 }
 for (const name of Object.keys(tools))
   app.post('/api/' + name, (req, res) =>
     res.json(execute(req.uid, name, req.body ?? {})),
   )
-app.post('/mcp', async (req, res) => {
+function createMcp(uid, turn) {
   const mcp = new McpServer({ name: 'twiggy', version: '1.0.0' })
   for (const [name, [description, inputSchema, outputSchema]] of Object.entries(
     tools,
@@ -150,7 +163,7 @@ app.post('/mcp', async (req, res) => {
       },
       (args) => {
         try {
-          const data = execute(req.uid, name, args)
+          const data = execute(uid, name, args, turn)
           return {
             content: [{ type: 'text', text: JSON.stringify(data) }],
             structuredContent: data,
@@ -164,6 +177,10 @@ app.post('/mcp', async (req, res) => {
       },
     )
   }
+  return mcp
+}
+app.post('/mcp', async (req, res) => {
+  const mcp = createMcp(req.uid)
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -196,28 +213,35 @@ app.post('/api/chat', async (req, res) => {
   const send = (data) => res.write(JSON.stringify(data) + '\n')
   const client = new Client({ name: 'genie', version: '1.0.0' })
   try {
-    await client.connect(
-      new StreamableHTTPClientTransport(
-        new URL('http://127.0.0.1:' + req.socket.localPort + '/mcp'),
-        { requestInit: { headers: { Authorization: 'Bearer ' + req.token } } },
-      ),
-    )
+    const state = get(req.uid)
+    const turn = { revision: state.revision ?? 0 }
+    const mcp = createMcp(req.uid, turn)
+    const [local, remote] = InMemoryTransport.createLinkedPair()
+    await mcp.connect(remote)
+    await client.connect(local)
     const call = async (name, args = {}) => {
       send({ tool: name, args: name === 'place_order' ? {} : args })
       const result = await client.callTool({ name, arguments: args })
       if (result.isError) throw Error(result.content[0].text)
       return result.structuredContent
     }
-    const state = mutate(req.uid, (s) => {
-      const snapshot = { ...s }
-      s.offer = null
-      return snapshot
-    })
+    if (state.offer)
+      mutate(
+        req.uid,
+        (s) => {
+          s.offer = null
+        },
+        turn,
+      )
     const out = await respond(text, state, call, req.body.confirmation_id)
     if (out.offer)
-      mutate(req.uid, (s) => {
-        s.offer = out.offer
-      })
+      mutate(
+        req.uid,
+        (s) => {
+          s.offer = out.offer
+        },
+        turn,
+      )
     send({ kind: out.kind, preview: out.preview, order: out.order })
     for (const chunk of out.text.match(/\S+\s*/g) || []) {
       send({ text: chunk })
@@ -233,14 +257,12 @@ app.post('/api/chat', async (req, res) => {
   }
 })
 app.use((err, req, res, next) =>
-  res
-    .status(400)
-    .json({
-      error:
-        err instanceof z.ZodError
-          ? message(err)
-          : 'Invalid request or unavailable action.',
-    }),
+  res.status(400).json({
+    error:
+      err instanceof z.ZodError
+        ? message(err)
+        : 'Invalid request or unavailable action.',
+  }),
 )
 export const server = app.listen(
   Number(process.env.PORT ?? 3000),

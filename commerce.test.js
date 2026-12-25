@@ -139,6 +139,9 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
           return
         }
         const last = payload.messages.at(-1)
+        if (mode === 'race' && last.role === 'tool') {
+          await call('add_to_cart', { action: 'replace', dish_id: 'D0001' })
+        }
         let name = 'search_restaurants',
           args = {
             query: 'spicy vegetarian',
@@ -220,6 +223,16 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
         'placed',
       )
       assert.equal(requests.length, count)
+      mode = 'race'
+      assert.equal((await chat('spicy vegetarian dinner')).kind, 'error')
+      assert.equal(
+        (await call('view_cart')).structuredContent.items[0].id,
+        'D0001',
+      )
+      assert.equal(
+        (await chat('yes', answer.preview.confirmation_id)).kind,
+        'clarify',
+      )
       for (const secret of [
         token,
         process.env.LLM_API_KEY,
