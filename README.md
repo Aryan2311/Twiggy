@@ -1,5 +1,9 @@
 # Twiggy Genie
 
+[Live Genie demo](https://twiggy-rho.vercel.app) · [MCP endpoint](https://twiggy-rho.vercel.app/mcp) (authenticated Streamable HTTP POST)
+
+Use `https://twiggy-rho.vercel.app` as the base URL for the token instructions below. Production uses the deterministic LangGraph workflow and Neon. The optional external model is disabled on this deployment.
+
 A six-city food-ordering simulator with a Streamable HTTP MCP server, a commerce API and a streaming web chat. It uses the supplied 120 restaurants and 3,000 dishes with their original IDs. All orders are simulated.
 
 ## Run locally
@@ -109,7 +113,7 @@ docker build -t twiggy .
 docker run --rm -p 3000:3000 -v twiggy-data:/data twiggy
 ```
 
-Container build and public deployment remain unverified. Before exposing publicly, configure edge rate limits, guest data retention, backups and monitoring. Verify a fresh private window, /health, token issuance and remote Inspector discovery. Keep the instance and storage active through the requested judging period.
+Codex deployed the app using the Vercel CLI and verified public access, token issuance, MCP discovery, allergy rejection and a streamed chat preview with fresh guests. Run `npm run check:deploy -- https://twiggy-rho.vercel.app` after redeploying. Deploy changes manually with `npx vercel --prod` from the linked workspace until Git integration is configured. The Docker build remains unverified. Edge rate limits, guest retention, backups and monitoring remain follow-up work.
 
 ## AI usage log
 

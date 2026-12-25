@@ -37,6 +37,7 @@ async function session(id) {
 const message = (e) =>
   e instanceof z.ZodError ? 'Check input fields and quantities.' : e.message
 app.use(express.json({ limit: '24kb' }), express.static('public'))
+app.get('/', (_, res) => res.redirect('/index.html'))
 app.get('/health', (_, res) => res.json({ ok: true }))
 app.use((req, res, next) => {
   res.set('Cache-Control', 'no-store')

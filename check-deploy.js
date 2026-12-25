@@ -10,10 +10,20 @@ async function request(path, options = {}) {
     signal: AbortSignal.timeout(30000),
     ...options,
   })
+  if (path === '/' && [302, 307].includes(response.status)) {
+    assert.equal(
+      new URL(response.headers.get('location'), base).href,
+      new URL('/index.html', base).href,
+    )
+    return request('/index.html')
+  }
   assert(response.ok, path + ' returned HTTP ' + response.status)
   return response
 }
-assert.match(await (await request('/')).text(), /Twiggy · Genie/)
+assert.match(
+  await (await request('/', { redirect: 'manual' })).text(),
+  /Twiggy · Genie/,
+)
 assert.match(await (await request('/app.js')).text(), /sessionStorage/)
 assert.equal((await (await request('/health')).json()).ok, true)
 const auth = await request('/api/eval/token', {
