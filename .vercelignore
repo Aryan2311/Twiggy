@@ -5,6 +5,7 @@ node_modules/
 *.sqlite*
 *.log
 tests/
+docs/
 scripts/
 evals/
 twiggy_genie_v1/*.csv

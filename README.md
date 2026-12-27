@@ -1,10 +1,47 @@
 # Twiggy Genie
 
-[Live Genie demo](https://twiggy-rho.vercel.app) · [MCP endpoint](https://twiggy-rho.vercel.app/mcp) (authenticated Streamable HTTP POST)
+[![CI on main](https://github.com/Aryan2311/Twiggy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Aryan2311/Twiggy/actions/workflows/ci.yml)
+[![Node 24](https://img.shields.io/badge/Node.js-24-287748)](#run-locally)
+[![MCP tools](https://img.shields.io/badge/MCP-8_tools-543891)](#connect-an-mcp-client)
 
-Twiggy combines a commerce API, an authenticated MCP server and Genie, a streaming chat agent. All three use the supplied 120 restaurants and 3,000 dishes across six cities. Orders are simulated. Production uses LangGraph and Neon. The external model is optional.
+**[Open the live demo](https://twiggy-rho.vercel.app)** · [Run locally](#run-locally) · [Connect an MCP client](#connect-an-mcp-client) · [Evaluation](#evaluation) · [Architecture](ARCHITECTURE.md)
 
-[Local setup](#run-locally) · [MCP client setup](#connect-an-mcp-client) · [Evaluation](#evaluation) · [Architecture](ARCHITECTURE.md)
+Genie helps you find a meal, edit a cart and track a simulated order in English or Hinglish. Its web chat and external MCP clients use the same eight tools to order from **120 restaurants across six cities**, with 3,000 dishes in the supplied catalogue.
+
+[![Twiggy Genie home screen with Bengaluru selected, starter prompts, an empty cart and vegetarian preferences](docs/images/genie.jpg)](https://twiggy-rho.vercel.app)
+
+## Try the demo
+
+Open the demo in a private window. A fresh guest starts in Bengaluru with a vegetarian profile. No sign-in or payment is required.
+
+1. **Choose Spicy & quick.** Genie searches for a spicy vegetarian meal under ₹300, within 30 minutes, excluding listed peanuts. Expand **1 tool call** to see the exact filters. The cart stays empty.
+2. **Select Mysore Masala Dosa.** In the example below, Sweet Corner 85 offers it for ₹272 with an 18-minute ETA. Genie adds one serving and asks for approval.
+3. **Try the budget limit.** Send “make it two”. Two servings cost ₹544, so Genie keeps the original cart. Send “preview order” to review it again.
+4. **Decide what happens next.** Reply “yes” to simulate checkout and watch status updates in chat. “No thanks” or “nahi” invalidates the approval and keeps your cart. “Clear cart” removes the items.
+
+| Search and inspect the filters                                                                                                | Review before checkout                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| [![Three meal cards below the expanded search_restaurants trace](docs/images/meal-options.jpg)](docs/images/meal-options.jpg) | [![Dosa in the live cart with the ₹272 confirmation button](docs/images/checkout-preview.jpg)](docs/images/checkout-preview.jpg) |
+
+Each screenshot opens at full size. Allergen checks use supplied menu labels. The catalogue does not cover cross-contact or unlisted ingredients.
+
+## How it works
+
+```mermaid
+flowchart LR
+  Web[Genie chat] --> Agent[LangGraph]
+  Agent -->|In-process SDK| Tools[8 MCP tools]
+  Client[External client] -->|Streamable HTTP| Tools
+  Tools --> Commerce[Commerce checks]
+  REST[REST API] --> Commerce
+  Commerce --> Data[(Neon or SQLite)]
+```
+
+The optional model proposes a search or selects a candidate. Commerce checks the user's diet, allergens, budget and restaurant availability before saving changes. A preview ends the turn. Checkout requires a fresh confirmation tied to the current cart, and orders above ₹2,000 require a second approval.
+
+See [the architecture guide](ARCHITECTURE.md) for request flow, data storage and trade-offs. The [offline evaluation](#evaluation) passed **35 of 40** prompts with **zero measured constraint violations**. Five requests had no eligible match. They remain in the denominator.
+
+## More ways to try Genie
 
 ### Try meal suggestions
 
@@ -18,9 +55,11 @@ Pick a dish in Genie, open the cart, choose **Start group order** and copy the l
 
 Genie understands common Roman-script Hinglish phrases. In Bengaluru, try “mujhe do dosas aur ek idli 1200 rupaye tak 40 minute mein chahiye”, then “cart se idli hata do” and “mera cart dikhao”. A standalone “haan” confirms the current preview. Orders above ₹2,000 need a second confirmation. Try “order kab aayega” for status. For restrictions, try “veg options dikhao, moongfali aur doodh nahi chahiye”. Some replies and controls remain in English. Check menu labels and save allergies in the profile.
 
-Ask “show me vegetarian options under 300”, then “second one”. The list lasts five minutes and choosing a dish produces a preview. Try “something cheaper”, “one more”, “remove one” or “remove it”. Adding another dish stays with the current kitchen. If the remaining budget is too small, the existing cart stays intact.
+Try “₹500 ke andar teekha veg dikhao, 40 min mein, bina moongfali”, followed by “dusra wala”. Options last five minutes. Try “do kar do” to change the serving count or “something cheaper” to revise your selection.
 
-Try “₹500 ke andar teekha veg dikhao, 40 min mein, bina moongfali”, followed by “dusra wala”. “Do kar do” changes the serving count. Only confirm after checking the updated preview. “No thanks” or “nahi” declines checkout and invalidates the approval while keeping your cart. Use “clear cart” to remove everything. Numbered suggestions favour dishes from the last 20 non-cancelled orders when they appear among matching candidates. “My usual” favours frequently ordered single dishes. “Reorder” repeats the latest single-dish order.
+### Repeat a favourite
+
+“My usual” favours frequently ordered single dishes. “Reorder” repeats the latest single-dish order. Numbered suggestions use the last 20 non-cancelled orders to rank matching candidates.
 
 ## Project structure
 
@@ -68,8 +107,6 @@ Without DATABASE_URL, local development uses SQLite. Vercel requires DATABASE_UR
 - Run `npm run test:pg` to launch a temporary loopback PostgreSQL cluster and exercise the suite without cloud credentials. The embedded server requires a supported platform and a non-root account.
 - Run `npm run check:db` explicitly to verify the configured database. It creates a synthetic guest and one simulated order across three fresh local server processes. This check passed with Neon PostgreSQL 17 in Singapore.
 - Codex implemented both adapters and corrected JSONB key-order sensitivity discovered in the PostgreSQL checkout tests.
-
-Try “spicy vegetarian under ₹300 in 30 min, no peanuts”. Inspect the trace and preview. Try “make it two” to exercise the budget check. Try “spicy paneer”, then “swap the paneer for something less spicy”. Say “yes” only after reviewing. Use “track”, “cancel order”, “my usual”, “clear cart” or “preview order”.
 
 ## Enable tool-calling recommendations
 
