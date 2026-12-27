@@ -377,7 +377,10 @@ export function run(s, name, input, now = Date.now()) {
     )
     const c = summary()
     check(
-      c.total === t.total && isDeepStrictEqual(c.items, t.items),
+      c.total === t.total &&
+        c.address === t.address &&
+        c.restaurant === t.restaurant &&
+        isDeepStrictEqual(c.items, t.items),
       'Cart changed.',
     )
     if (t.requires_second_confirmation) return { second_preview: issue(true) }

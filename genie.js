@@ -44,6 +44,7 @@ function normalizeRequest(raw) {
     .trim()
     .replace(/[.!?]+$/, '')
     .replace(/\s+/g, ' ')
+    .replace(/(\d),(?=\d{3}\b)/g, '$1')
     .replace(/\bless than\s+/g, 'under ')
     .replace(/\bfor under\b/g, 'under')
     .replace(/\binr\s*(?=\d)/g, '₹')
@@ -231,14 +232,23 @@ async function interpret(raw, s, call, confirmation) {
     f.max_price = Math.min(f.max_price ?? Infinity, ceiling)
   }
   if (editing && /faster/.test(t)) f.max_eta = cart.eta_minutes - 1
-  const budget = t.match(
-    /(under|below|within|budget|max|up to)\s*(?:₹|rs\.?)?\s*(\d+)/,
-  )
-  const eta = t.match(/(\d+)\s*min/)
-  if (budget)
-    f.max_price =
-      Number(budget[2]) - Number(['under', 'below'].includes(budget[1]))
-  if (eta) f.max_eta = Number(eta[1])
+  const budgets = [
+    ...t.matchAll(
+      /\b(under|below|within|budget|max|up to)\s*(?:of |is )?(?:₹|rs\.?)?\s*(\d+)\b(?!\s*(?:min|hour))/g,
+    ),
+  ]
+  const budget = budgets.length > 0
+  for (const [, operator, amount] of budgets) {
+    const ceiling =
+      Number(amount) - Number(['under', 'below'].includes(operator))
+    f.max_price = Math.min(f.max_price ?? Infinity, ceiling)
+  }
+  const eta = t.match(/(?:(under|below)\s+)?(\d+)\s*min/)
+  if (eta)
+    f.max_eta = Math.min(
+      f.max_eta ?? Infinity,
+      Math.max(0, Number(eta[2]) - Number(!!eta[1])),
+    )
   if (/\b(jain)\b/.test(t)) f.diet = 'jain'
   else if (/\b(?:eggetarian|eggitarian)\b/.test(t)) f.diet = 'eggetarian'
   else if (/\b(veg|vegetarian|shakahari)\b/.test(t) && !/\bnon[- ]?veg/.test(t))
@@ -485,8 +495,19 @@ async function choose(
 }
 
 async function suggestAlternative({ search, q, f, cap }, p, call) {
+  if (/\bdesserts?\b/.test(search.query)) {
+    return refuse(
+      'I couldn’t find a matching dessert in ' +
+        p.city +
+        '. Would you like to look for a snack instead?',
+    )
+  }
   const alternative = { ...search, query: '', limit: 100 }
   delete alternative.dish_query
+  const protein = search.query.match(
+    /\b(chicken|paneer|egg|mutton|prawn|fish|crab)\b/,
+  )
+  if (protein) alternative.dish_query = protein[1]
   const candidates = (await call('search_restaurants', alternative)).dishes
   const terms = search.query.toLowerCase().split(/\s+/).filter(Boolean)
   const score = (d) =>
@@ -508,6 +529,9 @@ async function suggestAlternative({ search, q, f, cap }, p, call) {
       p.city +
       ' fits your preferences' +
       (Number.isFinite(cap) ? ' within ₹' + cap : '') +
+      (q > 1 && Number.isFinite(cap)
+        ? ' (₹' + Math.floor(cap / q) + ' per serving for ' + q + ')'
+        : '') +
       '. ' +
       question,
   )

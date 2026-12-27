@@ -16,6 +16,44 @@ function session() {
   const say = (text, id) => respond(text, structuredClone(state), call, id)
   return { say, state, call }
 }
+test('time ceilings do not become rupee limits', async () => {
+  const { say } = session()
+  const out = await say('show me options within 30 minutes')
+  assert.equal(out.kind, 'options')
+  assert.equal(out.offer.options[0].constraints.max_eta, 30)
+  assert.equal(out.offer.options[0].constraints.max_price, undefined)
+})
+test('the tightest total wins across multiple budgets and follow-ups', async () => {
+  const { say, state } = session()
+  await say('vegetarian under ₹2,000 but within 350')
+  assert.equal(state.constraints.max_price, 350)
+  await say('under 500')
+  assert.equal(state.constraints.max_price, 350)
+})
+test('unavailable dessert never silently becomes street food', async () => {
+  const { say, state } = session()
+  state.profile.city = 'Mumbai'
+  const response = await say('a dessert under 150')
+  assert.equal(response.kind, 'refuse')
+  assert.equal(response.offer, undefined)
+  assert.equal(state.lines.length, 0)
+})
+test('biryani substitutions keep chicken, quantity and consent', async () => {
+  const { say, state } = session()
+  state.profile = { city: 'Delhi', diet: 'nonveg', allergens: [] }
+  const response = await say('chicken biryani for two')
+  assert.match(response.text, /2 × .*chicken/i)
+  assert.equal(response.offer.args.quantity, 2)
+  assert.equal(state.lines.length, 0)
+})
+test('changing the delivery address invalidates the original quote', async () => {
+  const { call, state } = session()
+  await call('add_to_cart', { dish_id: 'D0001' })
+  const { confirmation_id } = await call('preview_order')
+  state.profile.address = 'Another address'
+  await assert.rejects(call('place_order', { confirmation_id }), /Cart changed/)
+  assert.equal(state.orders.length, 0)
+})
 test('follow-ups preserve allergy, price and ETA and invalidate stale approval', async () => {
   const { say, state } = session()
   const first = (
