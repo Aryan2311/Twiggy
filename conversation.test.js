@@ -77,6 +77,10 @@ test('numbered choices require a separate preview and learn from order history',
   const options = await say('show me vegetarian options under 300')
   assert.equal(options.kind, 'options')
   assert.equal(options.offer.options.length, 3)
+  assert.deepEqual(
+    options.choices.map((d) => d.id),
+    options.offer.options.map((o) => o.dish_id),
+  )
   assert.equal(state.lines.length, 0)
   state.offer = options.offer
   const chosen = await say('second one')

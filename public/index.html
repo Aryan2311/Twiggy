@@ -6,185 +6,253 @@
   />
   <title>Twiggy · Genie</title
   ><link rel="stylesheet" href="/style.css" />
-  <header>
-    <div class="brand"><span>✳</span> twiggy</div>
-    <button id="city">Bengaluru ⌄</button><button id="account">Sign in</button>
-  </header>
-  <main>
-    <section>
-      <nav>
-        <strong>✦ &nbsp; Genie</strong><small>● Online</small
-        ><button id="reset">＋ New chat</button>
-      </nav>
-      <div id="scroll">
-        <div id="intro">
-          <svg
-            viewBox="0 0 200 135"
-            width="178"
-            role="img"
-            aria-label="A smiling bowl of noodles"
-          >
-            <g
-              stroke="#28231f"
-              stroke-width="4"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path
-                fill="#ffb932"
-                d="M39 72Q29 43 62 44Q74 19 99 36Q126 13 138 48Q163 42 164 75"
-              />
-              <path
-                fill="none"
-                d="M50 61q8-24 27-7m-11 10q29-40 51-12M99 61q20-22 38 2M126 59l43-52m-28 53 44-38"
-              />
-              <path
-                fill="#83bd65"
-                d="M86 39Q48 43 48 14Q81 11 86 39ZM87 39Q71 14 99 5Q109 25 87 39Z"
-              />
-              <path
-                fill="#ff633e"
-                d="M29 66H171Q159 119 118 119L121 126H78L82 119Q39 115 29 66Z"
-              />
-              <path fill="#fff" d="M29 60H171Q181 66 171 72H29Q19 66 29 60Z" />
-              <path d="M79 86v4m42-4v4m-32 5q11 14 22 0" fill="none" />
-            </g>
-            <path
-              fill="#ff633e"
-              d="M16 20l4 11 11 4-11 4-4 11-4-11-11-4 11-4zm161 65 3 9 10 3-10 3-3 9-3-9-9-3 9-3z"
-            />
-          </svg>
-          <h1>What are you <em>craving?</em></h1>
-          <p>
-            Tell me your budget, timing and food preferences.<br />I’ll find a
-            match and ask before ordering.
-          </p>
-          <div id="ideas">
-            <button>
-              🌶️ &nbsp; Spicy vegetarian under ₹300 in 30 min, no peanuts</button
-            ><button>🥗 &nbsp; A light Jain lunch</button
-            ><button>🍨 &nbsp; Dessert under ₹150</button>
-          </div>
-        </div>
-        <div id="messages" aria-live="polite"></div>
-      </div>
-      <form id="compose">
-        <input
-          id="prompt"
-          placeholder="Ask Genie for a meal…"
-          maxlength="500"
-          autocomplete="off"
-          required
-          aria-label="Message Genie"
-        /><button
-          id="mic"
-          type="button"
-          title="Voice input"
-          aria-label="Voice input"
-        >
-          <svg
-            width="20"
-            height="22"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 40 40" width="39" aria-hidden="true">
+          <rect width="40" height="40" rx="13" fill="#f04e28" />
+          <path d="M7 19h26Q31 32 20 32T7 19" fill="#fff" />
+          <path
+            stroke="white"
+            stroke-width="2.7"
+            stroke-linecap="round"
             fill="none"
-            stroke-width="2"
-          >
-            <rect x="9" y="2" width="6" height="13" rx="3" />
-            <path d="M5 11a7 7 0 0014 0M12 18v5" />
-          </svg></button
-        ><button id="send" aria-label="Send">↑</button>
-      </form>
-      <footer>
-        Demo orders only. Allergen labels come from the supplied menu.
-      </footer>
-    </section>
-    <aside>
-      <article>
-        <nav><strong>Your cart</strong><small id="count">0 items</small></nav>
-        <div id="basket"></div>
-      </article>
-      <article>
-        <nav>
-          <strong>Delivery profile</strong><button id="edit">Edit</button>
-        </nav>
-        <div id="prefs"></div>
-      </article>
-      <article id="tracking" hidden></article>
-    </aside>
-  </main>
-  <dialog>
-    <form id="settings">
-      <nav>
-        <strong id="title"></strong><button type="button" id="close">×</button>
-      </nav>
-      <div id="auth">
-        <label
-          >Email<input type="email" id="email" autocomplete="email" /></label
-        ><label
-          >Password<input
-            type="password"
-            id="password"
-            minlength="8"
-            placeholder="At least 8 characters"
-        /></label>
+            d="M14 15q-3-2 1-5m6 4q-4-3 0-7m6 8q-3-2 1-5"
+          /></svg
+        >twiggy
       </div>
-      <div id="profile">
-        <label
-          >City<select id="locationCity">
-            <option>Bengaluru</option>
-            <option>Mumbai</option>
-            <option>Delhi</option>
-            <option>Hyderabad</option>
-            <option>Chennai</option>
-            <option>Pune</option>
-          </select></label
-        >
-        <label
-          >Delivery address<input id="address" placeholder="City centre"
-        /></label>
-        <div class="pair">
+      <button id="city">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <path
+            d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0 M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0"
+          /></svg
+        ><span id="cityName">Bengaluru</span
+        ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      <button id="account">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <path
+            d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21a8 7 0 1 1 16 0"
+          /></svg
+        ><span id="accountName">Sign in</span>
+      </button>
+      <button
+        id="cartToggle"
+        aria-expanded="false"
+        aria-controls="side"
+        aria-label="Open cart"
+      >
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M5 7h14l2 14H3L5 7 M9 10V6a3 3 0 1 1 6 0v4" /></svg
+        ><span id="badge">0</span>
+      </button>
+    </header>
+    <main>
+      <section>
+        <nav>
+          <i class="genieIcon"
+            ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 1v7m-3.5-3.5h7"
+              /></svg></i
+          ><strong>Genie</strong
+          ><small class="status" id="status">Connecting</small
+          ><button id="reset">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M5 12h14M12 5v14" />
+            </svg>
+            New chat
+          </button>
+        </nav>
+        <div id="scroll">
+          <div id="intro">
+            <div id="welcome">
+              <div class="copy">
+                <h1>What are you<br /><em>craving?</em></h1>
+                <p>
+                  Tell me your mood, budget or dietary needs. <br />I'll find a
+                  meal that fits.
+                </p>
+              </div>
+              <img src="/genie.svg" alt="Genie, a smiling bowl of noodles" />
+            </div>
+            <div class="try">Try asking Genie</div>
+            <div id="ideas">
+              <button
+                data-query="Show me spicy vegetarian options under ₹300 in 30 minutes, no peanuts"
+              >
+                <span class="flavour fire">🌶️</span
+                ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M5 19 19 5M7 5h12v12" /></svg
+                ><b>Spicy &amp; quick</b
+                ><span>Veg under ₹300 · 30 min<br />No peanuts</span>
+              </button>
+              <button data-query="Show me light Jain lunch options">
+                <span class="flavour leaf">🥗</span
+                ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M5 19 19 5M7 5h12v12" /></svg
+                ><b>Something light</b
+                ><span>Jain-friendly picks<br />for lunch</span>
+              </button>
+              <button data-query="Show me dessert options under ₹150">
+                <span class="flavour sweet">🍨</span
+                ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M5 19 19 5M7 5h12v12" /></svg
+                ><b>Sweet tooth</b><span>Desserts under ₹150</span>
+              </button>
+            </div>
+          </div>
+          <div id="messages" aria-live="polite"></div>
+        </div>
+        <form id="compose">
+          <input
+            id="prompt"
+            placeholder="Ask Genie for a meal…"
+            maxlength="500"
+            autocomplete="off"
+            required
+            aria-label="Message Genie"
+          /><button
+            id="mic"
+            type="button"
+            title="Voice input"
+            aria-label="Voice input"
+          >
+            <svg
+              width="20"
+              height="22"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              fill="none"
+              stroke-width="2"
+            >
+              <rect x="9" y="2" width="6" height="13" rx="3" />
+              <path d="M5 11a7 7 0 0014 0M12 18v5" />
+            </svg></button
+          ><button id="send" aria-label="Send">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 20V4M5 11l7-7 7 7" />
+            </svg>
+          </button>
+        </form>
+
+        <footer>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M12 2 3 6q0 12 9 16 9-4 9-16ZM8 12l3 3 5-6" />
+          </svg>
+          Demo orders only · You confirm before any order is placed
+        </footer>
+      </section>
+      <button id="shade" aria-label="Close side panel" hidden></button>
+      <aside id="side">
+        <article>
+          <nav>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M5 7h14l2 14H3L5 7 M9 10V6a3 3 0 1 1 6 0v4" /></svg
+            ><strong>Your cart</strong><small id="count">0 items</small
+            ><button id="closeCart" aria-label="Close cart">×</button>
+          </nav>
+          <div id="basket"></div>
+        </article>
+        <article id="tracking" hidden></article>
+        <article>
+          <nav>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0"
+              /></svg
+            ><strong>Preferences</strong><button id="edit">Edit</button>
+          </nav>
+          <div id="prefs"></div>
+        </article>
+        <div id="note">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M12 2 3 6q0 12 9 16 9-4 9-16ZM8 12l3 3 5-6" /></svg
+          ><span
+            >Allergens are based on menu labels. Cross-contact information is
+            unavailable.</span
+          >
+        </div>
+      </aside>
+    </main>
+    <dialog aria-labelledby="title">
+      <form id="settings">
+        <nav>
+          <strong id="title"></strong
+          ><button type="button" id="close">×</button>
+        </nav>
+        <div id="auth">
           <label
-            >Latitude<input
-              id="lat"
-              type="number"
-              step="any"
-              min="-90"
-              max="90" /></label
+            >Email<input type="email" id="email" autocomplete="email" /></label
           ><label
-            >Longitude<input
-              id="lng"
-              type="number"
-              step="any"
-              min="-180"
-              max="180"
+            >Password<input
+              type="password"
+              id="password"
+              minlength="8"
+              placeholder="At least 8 characters"
           /></label>
         </div>
-        <small>ETA uses city centre unless you supply both coordinates.</small>
-        <label
-          >Diet<select id="diet">
-            <option value="veg">Vegetarian</option>
-            <option value="jain">Jain</option>
-            <option value="eggetarian">Eggetarian</option>
-            <option value="nonveg">Non-vegetarian</option>
-          </select></label
-        >
-        <label
-          >Max cart total (₹)<input
-            id="budget"
-            type="number"
-            min="1"
-            placeholder="No limit"
-        /></label>
-        <label>Allergens</label>
-        <div id="allergies"></div>
-        <p>Saving a profile clears the current cart.</p>
-      </div>
-      <p id="error"></p>
-      <button class="primary" id="save"></button
-      ><button id="toggle" type="button"></button
-      ><button type="button" id="logout">Sign out</button>
-    </form>
-  </dialog>
-  <script type="module" src="/app.js"></script>
+        <div id="profile">
+          <label
+            >City<select id="locationCity">
+              <option>Bengaluru</option>
+              <option>Mumbai</option>
+              <option>Delhi</option>
+              <option>Hyderabad</option>
+              <option>Chennai</option>
+              <option>Pune</option>
+            </select></label
+          >
+          <label
+            >Delivery address<input id="address" placeholder="City centre"
+          /></label>
+          <div class="pair">
+            <label
+              >Latitude<input
+                id="lat"
+                type="number"
+                step="any"
+                min="-90"
+                max="90" /></label
+            ><label
+              >Longitude<input
+                id="lng"
+                type="number"
+                step="any"
+                min="-180"
+                max="180"
+            /></label>
+          </div>
+          <small
+            >ETA uses city centre unless you supply both coordinates.</small
+          >
+          <label
+            >Diet<select id="diet">
+              <option value="veg">Vegetarian</option>
+              <option value="jain">Jain</option>
+              <option value="eggetarian">Eggetarian</option>
+              <option value="nonveg">Non-vegetarian</option>
+            </select></label
+          >
+          <label
+            >Max cart total (₹)<input
+              id="budget"
+              type="number"
+              min="1"
+              placeholder="No limit"
+          /></label>
+          <label>Allergens</label>
+          <div id="allergies"></div>
+          <p>Saving a profile clears the current cart.</p>
+        </div>
+        <p id="error"></p>
+        <button class="primary" id="save"></button
+        ><button id="toggle" type="button"></button
+        ><button type="button" id="logout">Sign out</button>
+      </form>
+    </dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
 </html>

@@ -228,7 +228,13 @@ app.post('/api/chat', async (req, res) => {
         },
         turn,
       )
-    send({ kind: out.kind, preview: out.preview, order: out.order })
+    send({
+      kind: out.kind,
+      preview: out.preview,
+      order: out.order,
+      choices: out.choices,
+      offline: out.offline,
+    })
     for (const chunk of out.text.match(/\S+\s*/g) || []) {
       send({ text: chunk })
       if (process.env.DB_PATH !== ':memory:')

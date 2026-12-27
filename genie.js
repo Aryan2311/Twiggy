@@ -468,6 +468,30 @@ async function choose(
     )
     return {
       kind: 'options',
+      choices: selections.map(
+        ({
+          id,
+          name,
+          veg_type,
+          price,
+          eta_minutes,
+          spice_level,
+          allergens,
+          rating,
+        }) => ({
+          id,
+          name,
+          veg_type,
+          price,
+          eta_minutes,
+          spice_level,
+          allergens,
+          rating,
+          quantity: q,
+          usual: counts.has(id),
+        }),
+      ),
+      offline,
       text:
         (offline
           ? 'The AI service is busy. Here are menu matches using your filters.\n'

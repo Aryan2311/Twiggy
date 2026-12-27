@@ -50,18 +50,29 @@ function bubble(text, cls = '') {
 async function refresh() {
   me = await api('me')
   const { profile: p, cart: c } = me
-  $('city').textContent = p.city + ' ⌄'
-  $('account').textContent = sessionStorage.member ? 'Account' : 'Sign in'
+  $('cityName').textContent = p.city
+  $('accountName').textContent = sessionStorage.member ? 'Account' : 'Sign in'
+  $('account').setAttribute('aria-label', $('accountName').textContent)
+  $('status').textContent = 'Online'
   const prefs = $('prefs'),
     basket = $('basket')
   prefs.replaceChildren()
   basket.replaceChildren()
   row(prefs, 'Diet', labels[p.diet])
   row(prefs, 'Budget', p.budget ? '₹' + p.budget : 'No limit')
-  row(prefs, 'Avoid', p.allergens.join(', ') || 'None set')
-  el(prefs, 'small', p.address || p.city + ' centre')
+  row(
+    prefs,
+    'Allergens',
+    p.allergens.join(', ').replaceAll('_', ' ') || 'None set',
+  )
+  row(prefs, 'Deliver to', p.address || p.city + ' centre')
   const count = c.items.reduce((n, d) => n + d.quantity, 0)
   $('count').textContent = count + (count === 1 ? ' item' : ' items')
+  $('badge').textContent = count
+  $('cartToggle').setAttribute(
+    'aria-label',
+    'Open cart, ' + $('count').textContent,
+  )
   if (!count) {
     basket.innerHTML =
       '<div class="empty"><svg viewBox="0 0 90 85" fill="none" stroke="#453d32" stroke-width="2.6" stroke-linejoin="round"><circle cx="45" cy="43" r="40" fill="#fff2df" stroke="none"/><path fill="#ffd58c" d="M24 31h42l5 39H19z"/><path d="M35 38V25a10 10 0 0120 0v13M37 50v3m16-3v3m-12 5q4 4 8 0"/></svg><b>Your cart is empty</b><p>Meals you pick with Genie<br>will appear here.</p></div>'
@@ -69,7 +80,7 @@ async function refresh() {
   }
   el(basket, 'strong', c.restaurant)
   for (const d of c.items) {
-    row(basket, d.quantity + ' × ' + d.name, '₹' + d.price * d.quantity)
+    row(basket, d.name, '₹' + d.price * d.quantity)
     el(
       basket,
       'small',
@@ -79,11 +90,20 @@ async function refresh() {
         '/5 · ' +
         (d.allergens.join(', ') || 'No allergens listed'),
     )
+    const stepper = el(basket, 'div', '', 'stepper')
+    function adjust(symbol, command) {
+      const control = el(stepper, 'button', symbol)
+      control.setAttribute('aria-label', command + ' ' + d.name)
+      control.onclick = () => chat(command + ' ' + d.name)
+    }
+    adjust('−', 'Remove one')
+    el(stepper, 'span', d.quantity)
+    adjust('+', 'Add one more')
   }
   el(basket, 'hr', '')
   row(basket, 'Total', '₹' + c.total)
   el(basket, 'p', c.eta_minutes + ' min · ' + c.address)
-  el(basket, 'button', 'Preview order', 'primary').onclick = () =>
+  el(basket, 'button', 'Review order →', 'primary').onclick = () =>
     chat('Preview order')
   el(basket, 'button', 'Clear cart').onclick = () => chat('Clear cart')
 }
@@ -100,9 +120,56 @@ async function stream(response, fn) {
         fn(JSON.parse(line.replace(/^data: /, '')))
   }
 }
+function drawer(show) {
+  $('side').classList.toggle('open', show)
+  $('shade').hidden = !show
+  $('cartToggle').setAttribute('aria-expanded', String(show))
+  document.querySelector('section').inert = show
+  if (show) $('closeCart').focus()
+}
+$('cartToggle').onclick = () => drawer(true)
+$('shade').onclick = $('closeCart').onclick = () => drawer(false)
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !dialog.open) drawer(false)
+})
+matchMedia('(max-width: 880px)').onchange = () => drawer(false)
+function renderChoices(choices) {
+  const cards = el($('messages'), 'div', '', 'picks')
+  for (const [index, d] of choices.entries()) {
+    const card = el(cards, 'button', '', 'meal')
+    el(
+      card,
+      'span',
+      { veg: 'Vegetarian', egg: 'Egg', nonveg: 'Non-veg' }[d.veg_type],
+      'tag ' + d.veg_type,
+    )
+    el(card, 'b', (d.quantity > 1 ? d.quantity + ' × ' : '') + d.name)
+    el(
+      card,
+      'small',
+      '★ ' +
+        d.rating +
+        ' · ' +
+        d.eta_minutes +
+        ' min · Spice ' +
+        d.spice_level +
+        '/5',
+    )
+    el(
+      card,
+      'small',
+      d.allergens.length
+        ? 'Contains ' + d.allergens.join(', ').replaceAll('_', ' ')
+        : 'No allergens listed',
+    )
+    if (d.usual) el(card, 'small', 'Ordered before')
+    el(card, 'span', 'Preview ₹' + d.price * d.quantity + ' →', 'price')
+    card.onclick = () => chat('Option ' + (index + 1))
+  }
+}
+let previousStatus
 async function listen() {
   try {
-    let initial = true
     await stream(await api('events'), (o) => {
       if (o) {
         const panel = $('tracking')
@@ -110,19 +177,38 @@ async function listen() {
         panel.replaceChildren()
         el(panel, 'b', o.restaurant)
         el(panel, 'p', o.status.replaceAll('_', ' ') + ' · ₹' + o.total)
-        if (!initial && o.status !== 'PLACED')
+        const progress =
+          [
+            'PLACED',
+            'ACCEPTED',
+            'PREPARING',
+            'OUT_FOR_DELIVERY',
+            'DELIVERED',
+          ].indexOf(o.status) + 1
+        if (progress) {
+          const meter = el(panel, 'progress', '')
+          meter.max = 5
+          meter.value = progress
+          meter.setAttribute('aria-label', 'Order progress')
+        }
+        if (
+          previousStatus &&
+          previousStatus !== o.status &&
+          o.status !== 'PLACED'
+        )
           bubble('Order update · ' + o.status.replaceAll('_', ' '))
+        previousStatus = o.status
         if (['PLACED', 'ACCEPTED'].includes(o.status))
           el(panel, 'button', 'Cancel order').onclick = () =>
             chat('Cancel order')
       }
-      initial = false
     })
   } catch {}
   setTimeout(listen, 5000)
 }
 async function chat(text) {
   if (busy || !me || !text.trim()) return
+  drawer(false)
   busy = true
   $('send').disabled = true
   $('prompt').value = ''
@@ -135,7 +221,9 @@ async function chat(text) {
   const b = bubble('…')
   let n = 0,
     answer = '',
-    preview
+    preview,
+    choices,
+    offline
   try {
     const response = await api('chat', { text, confirmation_id: confirmation })
     confirmation = null
@@ -143,23 +231,41 @@ async function chat(text) {
       if (e.tool) {
         el(trace, 'div', e.tool + ' ' + JSON.stringify(e.args))
         summary.textContent =
-          '✓ ' + ++n + ' tool calls · ' + e.tool.replaceAll('_', ' ')
+          '✓ ' +
+          ++n +
+          (n === 1 ? ' tool call · ' : ' tool calls · ') +
+          e.tool.replaceAll('_', ' ')
       }
       if (e.preview) preview = e.preview
+      if (e.choices) {
+        choices = e.choices
+        offline = e.offline
+      }
       if (e.text) {
         answer += e.text
-        b.textContent = answer
+        b.textContent = choices
+          ? offline
+            ? 'The AI service is busy. Pick a menu match to preview.'
+            : 'Pick a meal to preview. Your cart hasn’t changed.'
+          : answer
       }
       bottom()
     })
     if (!n) trace.remove()
     await refresh()
+    if (choices) renderChoices(choices)
     if (preview) {
       confirmation = preview.confirmation_id
-      el($('messages'), 'button', 'Yes, confirm', 'primary').onclick = () =>
-        chat('yes')
-      el($('messages'), 'button', 'Clear cart').onclick = () =>
-        chat('clear cart')
+      const actions = el($('messages'), 'div', '', 'actions')
+      el(
+        actions,
+        'button',
+        preview.requires_second_confirmation
+          ? 'Yes, review again'
+          : 'Yes, confirm ₹' + preview.total,
+        'primary',
+      ).onclick = () => chat('yes')
+      el(actions, 'button', 'Clear cart').onclick = () => chat('clear cart')
     }
     bottom()
   } catch (e) {
@@ -167,15 +273,14 @@ async function chat(text) {
   } finally {
     busy = false
     $('send').disabled = false
-    $('prompt').focus()
+    if (matchMedia('(pointer:fine)').matches) $('prompt').focus()
   }
 }
 $('compose').onsubmit = (e) => {
   e.preventDefault()
   chat($('prompt').value)
 }
-for (const b of $('ideas').children)
-  b.onclick = () => chat(b.textContent.trim())
+for (const b of $('ideas').children) b.onclick = () => chat(b.dataset.query)
 $('reset').onclick = () => {
   if (!busy) {
     confirmation = null
@@ -202,6 +307,9 @@ const boxes = [...$('allergies').querySelectorAll('input')]
 function open(modeName) {
   if (!me || busy) return
   mode = modeName
+  $('email').disabled = $('password').disabled = mode === 'edit'
+  for (const input of $('profile').querySelectorAll('input,select'))
+    input.disabled = mode === 'login'
   $('auth').hidden = mode === 'edit'
   $('profile').hidden = mode === 'login'
   $('toggle').hidden = mode === 'edit'
@@ -275,6 +383,7 @@ try {
   await refresh()
   listen()
 } catch (e) {
+  $('status').textContent = 'Offline'
   sessionStorage.clear()
   bubble('Could not load your session. Refresh to retry. ' + e.message)
 }
