@@ -3,3 +3,7 @@
 *.sqlite*
 node_modules
 *.log
+.vercel
+tests
+evals
+scripts

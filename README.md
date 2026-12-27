@@ -2,7 +2,9 @@
 
 [Live Genie demo](https://twiggy-rho.vercel.app) · [MCP endpoint](https://twiggy-rho.vercel.app/mcp) (authenticated Streamable HTTP POST)
 
-Use `https://twiggy-rho.vercel.app` as the base URL for the token instructions below. Production uses LangGraph and Neon. The external model is optional.
+Twiggy combines a commerce API, an authenticated MCP server and Genie, a streaming chat agent. All three use the supplied 120 restaurants and 3,000 dishes across six cities. Orders are simulated. Production uses LangGraph and Neon. The external model is optional.
+
+[Local setup](#run-locally) · [MCP client setup](#connect-an-mcp-client) · [Evaluation](#evaluation) · [Architecture](ARCHITECTURE.md)
 
 ### Try meal suggestions
 
@@ -20,7 +22,21 @@ Ask “show me vegetarian options under 300”, then “second one”. The list 
 
 Try “₹500 ke andar teekha veg dikhao, 40 min mein, bina moongfali”, followed by “dusra wala”. “Do kar do” changes the serving count. Only confirm after checking the updated preview. “No thanks” or “nahi” declines checkout and invalidates the approval while keeping your cart. Use “clear cart” to remove everything. Numbered suggestions favour dishes from the last 20 non-cancelled orders when they appear among matching candidates. “My usual” favours frequently ordered single dishes. “Reorder” repeats the latest single-dish order.
 
-A six-city food-ordering simulator with a Streamable HTTP MCP server, a commerce API and a streaming web chat. It uses the supplied 120 restaurants and 3,000 dishes with their original IDs. All orders are simulated.
+## Project structure
+
+| Path | Contents |
+| --- | --- |
+| [server.js](server.js) | Express entry point, middleware order and route registration |
+| [src/agent](src/agent) | LangGraph workflow, English and Hinglish parsing, search planning and recommendations |
+| [src/commerce](src/commerce) | Shared schemas, catalogue, constraints, cart and order lifecycle |
+| [src/mcp](src/mcp) | MCP tool registration and Streamable HTTP transport |
+| [src/routes](src/routes) | Authentication, profiles, chat, tracking and shared carts |
+| [src/storage](src/storage) | SQLite and PostgreSQL transactions |
+| [public](public) | Browser interface, voice controls and shared meal windows |
+| [tests](tests) | Unit and integration suites |
+| [evals](evals) | Intent runner and independent availability audit |
+| [scripts](scripts) | Deployment, database, provider and Inspector checks |
+| [twiggy_genie_v1](twiggy_genie_v1) | Original competition dataset |
 
 ## Run locally
 
@@ -117,7 +133,7 @@ Run `npm run eval` with no running server required. The harness starts a tempora
 | Task success                   | 35/40 (87.5%) |
 | Measured constraint violations |             0 |
 | Mean MCP calls per intent      |         1.775 |
-| Mean chat latency              |         20 ms |
+| Mean chat latency              |         34 ms |
 | Model cost                     |         USD 0 |
 
 Latency includes streaming consumption with visual pacing disabled, excluding user creation and scoring. No paid model or hosting was used. Repeated prompts vary by city. The checks cover profile diet and allergens, budget, availability, city, premature orders, selected quantity and dish checks, and the first prompt’s spice and ETA. These results do not predict hidden-test performance or certify allergy safety.
@@ -168,7 +184,7 @@ Codex deployed the app using the Vercel CLI and verified public access, token is
 
 ## AI usage log
 
-On December 27, Codex reran the default suite (87 passed), the PostgreSQL commerce, MCP and persistence subset (39 passed), and the 40 supplied intents. The measured 20 ms mean is for the local offline evaluation. Codex also used Inspector 2.21.0 against Vercel to check all eight tools with a simulated order and cancellation.
+On December 27, Codex separated the agent, commerce, MCP, routes and storage modules and reran the default suite (87 passed), the PostgreSQL commerce, MCP and persistence subset (39 passed), and the 40 supplied intents. The measured 34 ms mean is for the local offline evaluation. Codex also used Inspector 2.21.0 against Vercel to check all eight tools with a simulated order and cancellation.
 
 OpenAI Codex generated the implementation, UI illustration, tests and documentation from the supplied brief and dataset. Codex ran the local checks, used Inspector and browser verification, diagnosed incorrect dish matches and revised the search logic. Codex added the optional model planner and tested the protocol with a local fixture. A live Groq check with openai/gpt-oss-20b exposed an overly literal search for “spicy vegetarian”. After separating preferences from menu keywords, the Bengaluru check reached preview at ₹272 and 18 minutes. The 40-case results above are still offline. A human review and walkthrough are still required.
 

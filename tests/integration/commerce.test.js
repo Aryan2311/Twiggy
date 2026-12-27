@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import { createServer } from 'node:http'
 import assert from 'node:assert/strict'
-import { run, status } from '../../src/commerce/operations.js'
+import { status } from '../../src/commerce/orders.js'
+import { run } from '../../src/commerce/operations.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 const profile = { diet: 'veg', city: 'Bengaluru', allergens: ['peanut'] }

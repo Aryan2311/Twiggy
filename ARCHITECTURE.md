@@ -18,6 +18,10 @@ flowchart TD
 
 ## Conversation flow
 
+Start at [the chat route](src/routes/chat.js), which binds a user-scoped MCP client to a turn. [The graph](src/agent/genie.js) delegates interpretation to [intent.js](src/agent/intent.js). Commands, filters, multi-item requests and model-assisted searches have separate handlers. Only the graph's checkout node calls `place_order` on behalf of Genie.
+
+Both [the MCP server](src/mcp/server.js) and REST handlers use [the commerce executor](src/commerce/service.js). It sends reads to a snapshot and writes to [the database transaction](src/storage/database.js). [The dispatcher](src/commerce/operations.js) validates arguments against [the shared schemas](src/commerce/schemas.js). [Cart validation](src/commerce/cart.js) runs on edits and again during [checkout](src/commerce/orders.js).
+
 ```mermaid
 flowchart LR
   Interpret -->|Recommendation| Search --> Select

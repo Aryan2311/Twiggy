@@ -1,6 +1,7 @@
 import { z } from 'zod'
+import { tools } from '../commerce/schemas.js'
+
 export class ProviderUnavailable extends Error {}
-import { tools } from '../commerce/operations.js'
 
 // Only expose a subset of the MCP schema. Quantity and total budget are
 // translated to a per-serving cap by Genie before dispatch.
