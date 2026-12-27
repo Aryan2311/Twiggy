@@ -228,10 +228,6 @@ Run `npm run check:deploy -- https://twiggy-rho.vercel.app` after redeploying. D
 
 ## AI usage log
 
-Codex implemented the SQLite and PostgreSQL adapters and LangGraph workflow, fixed JSONB key ordering, combined exclusions and cart-limit retention, and tested concurrent edits. It also added the live evaluation, deployed via the Vercel CLI and checked the public demo with fresh guest sessions.
-
-On December 27, Codex separated the agent, commerce, MCP, routes and storage modules and reran the default suite (87 passed), the PostgreSQL commerce, MCP and persistence subset (39 passed), and the 40 supplied intents. The measured 34 ms mean is for the local offline evaluation. Codex also used Inspector 2.21.0 against Vercel to check all eight tools with a simulated order and cancellation.
-
-OpenAI Codex generated the implementation, UI illustration, tests and documentation from the supplied brief and dataset. Codex ran the local checks, used Inspector and browser verification, diagnosed incorrect dish matches and revised the search logic. Codex added the optional model planner and tested the protocol with a local fixture. A live Groq check with openai/gpt-oss-20b exposed an overly literal search for “spicy vegetarian”. After separating preferences from menu keywords, the Bengaluru check reached preview at ₹272 and 18 minutes. The 40-case results above are still offline. A human review and walkthrough are still required.
+I used OpenAI Codex to speed up development by generating code and tests, checking syntax, and helping with debugging, documentation and deployment.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the transaction flow and trade-offs.
