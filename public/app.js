@@ -1,3 +1,4 @@
+import { setupVoice } from './voice.js'
 const $ = (id) => document.getElementById(id)
 const dialog = document.querySelector('dialog')
 const labels = {
@@ -208,6 +209,8 @@ async function listen() {
 }
 async function chat(text) {
   if (busy || !me || !text.trim()) return
+  voice.stop()
+  $('mic').disabled = true
   drawer(false)
   busy = true
   $('send').disabled = true
@@ -257,6 +260,7 @@ async function chat(text) {
     if (!n) trace.remove()
     await refresh()
     if (choices) renderChoices(choices)
+    voice.reply(answer, preview)
     if (preview) {
       confirmation = preview.confirmation_id
       const actions = el($('messages'), 'div', '', 'actions')
@@ -275,6 +279,7 @@ async function chat(text) {
     b.textContent = e.message
   } finally {
     busy = false
+    $('mic').disabled = false
     $('send').disabled = false
     if (matchMedia('(pointer:fine)').matches) $('prompt').focus()
   }
@@ -285,6 +290,7 @@ $('compose').onsubmit = (e) => {
 }
 for (const b of $('ideas').children) b.onclick = () => chat(b.dataset.query)
 $('reset').onclick = () => {
+  voice.stop()
   if (!busy) {
     confirmation = null
     $('messages').replaceChildren()
@@ -309,6 +315,7 @@ for (const name of [
 const boxes = [...$('allergies').querySelectorAll('input')]
 function open(modeName) {
   if (!me || busy) return
+  voice.stop()
   mode = modeName
   $('email').disabled = $('password').disabled = mode === 'edit'
   for (const input of $('profile').querySelectorAll('input,select'))
@@ -366,20 +373,8 @@ $('settings').onsubmit = async (e) => {
     $('error').textContent = e.message
   }
 }
-const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
-$('mic').hidden = !Speech
-$('mic').onclick = () => {
-  const r = new Speech()
-  r.lang = 'en-IN'
-  r.onresult = (e) => {
-    $('prompt').value = e.results[0][0].transcript
-  }
-  r.onend = () => {
-    $('prompt').placeholder = 'Ask Genie for a meal…'
-  }
-  r.start()
-  $('prompt').placeholder = 'Listening…'
-}
+const voice = setupVoice(window, $)
+window.addEventListener('pagehide', voice.stop)
 try {
   if (!token)
     token = sessionStorage.token = (await api('eval/token', guest)).token

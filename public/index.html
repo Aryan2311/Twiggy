@@ -106,6 +106,7 @@
           </div>
           <div id="messages" aria-live="polite"></div>
         </div>
+        <div id="voiceStatus" role="status"></div>
         <form id="compose">
           <input
             id="prompt"
@@ -115,7 +116,21 @@
             required
             aria-label="Message Genie"
           /><button
+            id="speaker"
+            type="button"
+            title="Read replies aloud"
+            aria-label="Read replies aloud"
+            aria-pressed="false"
+            hidden
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 9h4l6-5v16l-6-5H3Z" />
+              <path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14" />
+              <path class="mute" d="m17 10 5 5m0-5-5 5" />
+            </svg></button
+          ><button
             id="mic"
+            hidden
             type="button"
             title="Voice input"
             aria-label="Voice input"

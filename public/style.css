@@ -343,6 +343,22 @@ details {
   outline: none;
   font-size: 16px;
 }
+#voiceStatus {
+  font-size: 13px;
+  color: #694138;
+  margin: 0 4%;
+}
+#speaker[aria-pressed='false'] .waves,
+#speaker[aria-pressed='true'] .mute {
+  display: none;
+}
+#speaker[aria-pressed='true'],
+#mic[aria-pressed='true'] {
+  color: var(--orange);
+  background: #fff0e8;
+  border-radius: 50%;
+}
+#speaker,
 #send,
 #mic {
   display: grid;
