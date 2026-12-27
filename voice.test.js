@@ -96,7 +96,11 @@ test('speech is opt-in, excludes preview addresses and stops before dictation', 
 test('speech can be muted and cleared between conversations', () => {
   const { speaker, voice, spoken } = fixture()
   speaker.onclick()
-  voice.reply('Hello')
+  voice.reply('1. 1 × Dosa · ₹240 · 20 min')
+  assert.equal(
+    spoken[0].text,
+    'Option 1. One serving of Dosa, 240 rupees, 20 minutes',
+  )
   assert.equal(spoken.length, 1)
   speaker.onclick()
   voice.stop()

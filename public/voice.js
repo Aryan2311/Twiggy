@@ -38,7 +38,10 @@ export function setupVoice(browser, get) {
     silence()
     const utterance = new browser.SpeechSynthesisUtterance(
       latest
-        .replace(/₹([\d,]+)/g, '$1 rupees')
+        .replace(/^(\d+)\.\s+(\d+) × /gm, 'Option $1. $2 servings of ')
+        .replace(/\b1 servings of /g, 'One serving of ')
+        .replaceAll(' · ', ', ')
+        .replace(/₹(\d+(?:,\d+)*)/g, '$1 rupees')
         .replaceAll('×', 'times')
         .replace(/\bmin\b/g, 'minutes'),
     )
