@@ -34,6 +34,26 @@ test('follow-ups preserve allergy, price and ETA and invalidate stale approval',
   assert.equal((await say('yes', first.confirmation_id)).kind, 'clarify')
   assert.equal(state.orders.length, 0)
 })
+test('numbered choices require a separate preview and learn from order history', async () => {
+  const { say, state } = session()
+  const options = await say('show me vegetarian options under 300')
+  assert.equal(options.kind, 'options')
+  assert.equal(options.offer.options.length, 3)
+  assert.equal(state.lines.length, 0)
+  state.offer = options.offer
+  const chosen = await say('second one')
+  assert.equal(chosen.preview.items[0].id, options.offer.options[1].dish_id)
+  assert.equal(state.orders.length, 0)
+  await say('yes', chosen.preview.confirmation_id)
+  const repeat = await say('show me vegetarian options under 300')
+  assert.equal(repeat.offer.options[0].dish_id, chosen.preview.items[0].id)
+  assert.match(repeat.text, /Ordered before/)
+  state.orders[0].status = 'CANCELLED'
+  assert.doesNotMatch(
+    (await say('show me vegetarian options under 300')).text,
+    /Ordered before/,
+  )
+})
 test('cheaper compares against the previous order total', async () => {
   const { say, call } = session()
   await call('add_to_cart', { dish_id: 'D0001' })

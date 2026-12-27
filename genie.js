@@ -26,13 +26,35 @@ function review(p, again = false) {
   }
 }
 
+// Rank only candidates already filtered by commerce. Cancelled orders never count.
+function favourites(orders) {
+  const counts = new Map()
+  for (const order of orders
+    .filter((o) => o.status !== 'CANCELLED')
+    .slice(0, 20)) {
+    for (const { id } of order.items) counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  return counts
+}
+
 async function interpret(raw, s, call, confirmation) {
   const t = raw
     .toLowerCase()
     .trim()
     .replace(/[.!?]+$/, '')
   const p = s.profile
+  const pick = t.match(
+    /^(?:pick |choose |option |the )?(first|second|third|[123])(?: one| option)?$/,
+  )
+  if (pick && s.offer?.options && s.offer.expires > Date.now()) {
+    const index =
+      ({ first: 1, second: 2, third: 3 }[pick[1]] ?? Number(pick[1])) - 1
+    const edit = s.offer.options[index]
+    return edit ? { edit } : ask('Which of the listed options would you like?')
+  }
   if (/^(yes|confirm|haan|ha|place order|yes please)$/.test(t)) {
+    if (!confirmation && s.offer?.options)
+      return ask('Which option would you like? Please ask for the list again.')
     if (!confirmation && s.offer && s.offer.expires > Date.now()) {
       return { edit: s.offer.args }
     }
@@ -127,7 +149,16 @@ async function interpret(raw, s, call, confirmation) {
     return { edit: { action: 'set', dish_id: old.id, quantity: q } }
   }
   if (/^(my usual|reorder|usual|same again)$/.test(t)) {
-    const o = s.orders.find((o) => o.status !== 'CANCELLED')
+    const counts = favourites(s.orders)
+    const history = s.orders.filter(
+      (o) => o.status !== 'CANCELLED' && o.items.length === 1,
+    )
+    if (t.includes('usual'))
+      history.sort(
+        (a, b) =>
+          (counts.get(b.items[0].id) ?? 0) - (counts.get(a.items[0].id) ?? 0),
+      )
+    const o = history[0]
     if (!o || o.items.length !== 1)
       return ask('Which dish would you like to repeat?')
     return {
@@ -220,8 +251,12 @@ async function interpret(raw, s, call, confirmation) {
   let query = from?.[1] || words?.join(' ') || ''
   if (!from && /biryani|rice|paneer|chicken|egg|dosa|prawn|roll/.test(query))
     f.dish_query = query
+  const list =
+    /\b(options|choices|recommendations|suggestions|show me|recommend for me)\b/.test(
+      t,
+    )
   let model, plan
-  if (!editing && !adding) {
+  if (!editing && !adding && !list) {
     try {
       model = planner(raw)
       if (model) {
@@ -262,6 +297,7 @@ async function interpret(raw, s, call, confirmation) {
   }
   if (
     !model &&
+    !list &&
     !query &&
     !budget &&
     !eta &&
@@ -276,10 +312,72 @@ async function interpret(raw, s, call, confirmation) {
   if (adding) search.restaurant_id = current.restaurant_id
   if (Number.isFinite(available)) search.max_price = Math.floor(available / q)
 
-  return { search, q, f, cap, editing, adding, old, model, plan }
+  if (list) search.limit = 100
+  return {
+    search,
+    q,
+    f,
+    cap,
+    editing,
+    adding,
+    old,
+    model,
+    plan,
+    list,
+    counts: favourites(s.orders),
+  }
 }
 
-async function choose({ editing, adding, old, model, plan, q, f }, dishes) {
+async function choose(
+  { editing, adding, old, model, plan, q, f, list, counts },
+  dishes,
+) {
+  if (list && dishes.length) {
+    const ranked = [...dishes].sort(
+      (a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0),
+    )
+    const names = new Set()
+    const selections = []
+    for (const item of ranked) {
+      const name = item.name.split(' (')[0]
+      if (names.has(name) || item.id === old?.id) continue
+      names.add(name)
+      selections.push(item)
+      if (selections.length === 3) break
+    }
+    if (!selections.length)
+      return refuse('No other matches within your limits.')
+    const lines = selections.map(
+      (item, i) =>
+        i +
+        1 +
+        '. ' +
+        q +
+        ' × ' +
+        item.name +
+        ' · ₹' +
+        item.price * q +
+        ' · ' +
+        item.eta_minutes +
+        ' min' +
+        (counts.has(item.id) ? ' · Ordered before' : ''),
+    )
+    return {
+      kind: 'options',
+      text:
+        lines.join('\n') +
+        '\nChoose a number to preview. Your cart is unchanged.',
+      offer: {
+        expires: Date.now() + 300000,
+        options: selections.map((d) => ({
+          action: adding ? 'add' : 'replace',
+          dish_id: d.id,
+          quantity: q,
+          constraints: f,
+        })),
+      },
+    }
+  }
   let d = dishes.find((d) => !editing || d.id !== old.id)
   if (model && d) {
     try {
@@ -312,9 +410,13 @@ async function choose({ editing, adding, old, model, plan, q, f }, dishes) {
 }
 
 async function suggestAlternative({ search, q, f, cap }, p, call) {
-  const alternative = { ...search, query: '', limit: 1 }
+  const alternative = { ...search, query: '', limit: 100 }
   delete alternative.dish_query
-  const [option] = (await call('search_restaurants', alternative)).dishes
+  const candidates = (await call('search_restaurants', alternative)).dishes
+  const terms = search.query.toLowerCase().split(/\s+/).filter(Boolean)
+  const score = (d) =>
+    terms.filter((w) => d.name.toLowerCase().includes(w)).length
+  const [option] = candidates.sort((a, b) => score(b) - score(a))
   const question = option
     ? 'Would you like ' +
       q +
