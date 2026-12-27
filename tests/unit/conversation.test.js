@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { respond } from './genie.js'
-import { run } from './commerce.js'
-import { currentMeal, requestedMeal } from './public/meals.js'
+import { respond } from '../../src/agent/genie.js'
+import { run } from '../../src/commerce/operations.js'
+import { currentMeal, requestedMeal } from '../../public/meals.js'
 
 for (const key of ['LLM_MODEL', 'LLM_API_KEY', 'LLM_URL'])
   delete process.env[key]

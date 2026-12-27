@@ -1,7 +1,7 @@
-import data from './twiggy_genie_v1/intents.json' with { type: 'json' }
-import dishes from './twiggy_genie_v1/dishes.json' with { type: 'json' }
-import restaurants from './twiggy_genie_v1/restaurants.json' with { type: 'json' }
-import { auditAvailability } from './evals/availability.js'
+import data from '../twiggy_genie_v1/intents.json' with { type: 'json' }
+import dishes from '../twiggy_genie_v1/dishes.json' with { type: 'json' }
+import restaurants from '../twiggy_genie_v1/restaurants.json' with { type: 'json' }
+import { auditAvailability } from './availability.js'
 delete process.env.DATABASE_URL
 process.env.DB_PATH = ':memory:'
 const live = process.argv.includes('--live')
@@ -48,7 +48,7 @@ if (live) {
     delete process.env[key]
 }
 process.env.PORT = '0'
-const { server } = await import('./server.js')
+const { server } = await import('../server.js')
 await new Promise((r) => server.on('listening', r))
 const base = 'http://127.0.0.1:' + server.address().port + '/api/'
 let passed = 0,

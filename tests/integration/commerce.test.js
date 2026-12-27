@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { createServer } from 'node:http'
 import assert from 'node:assert/strict'
-import { run, status } from './commerce.js'
+import { run, status } from '../../src/commerce/operations.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 const profile = { diet: 'veg', city: 'Bengaluru', allergens: ['peanut'] }
@@ -52,7 +52,7 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
     delete process.env[key]
   process.env.DATABASE_URL = process.env.TWIGGY_TEST_DATABASE_URL || ''
   process.env.DB_PATH = ':memory:'
-  const { server } = await import('./server.js')
+  const { server } = await import('../../server.js')
   await new Promise((r) => server.on('listening', r))
   t.after(() => server.close())
   const base = 'http://127.0.0.1:' + server.address().port

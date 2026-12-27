@@ -1,5 +1,5 @@
 import express from 'express'
-import { openStorage } from './storage.js'
+import { openStorage } from './src/storage/database.js'
 import {
   randomBytes,
   randomUUID,
@@ -13,8 +13,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { profile, tools, run, status } from './commerce.js'
-import { respond } from './genie.js'
+import { profile, tools, run, status } from './src/commerce/operations.js'
+import { respond } from './src/agent/genie.js'
 
 const app = express()
 const storage = await openStorage()

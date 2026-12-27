@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { auditAvailability } from './evals/availability.js'
-import intents from './twiggy_genie_v1/intents.json' with { type: 'json' }
+import { auditAvailability } from '../../evals/availability.js'
+import intents from '../../twiggy_genie_v1/intents.json' with { type: 'json' }
 
 test('availability audit rejects a plausible preview of the wrong dish', () => {
   const request = intents.find((i) => i.id === 13)

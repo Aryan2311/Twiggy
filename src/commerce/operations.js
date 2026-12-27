@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
-import restaurants from './twiggy_genie_v1/restaurants.json' with { type: 'json' }
-import dishes from './twiggy_genie_v1/dishes.json' with { type: 'json' }
+import restaurants from '../../twiggy_genie_v1/restaurants.json' with { type: 'json' }
+import dishes from '../../twiggy_genie_v1/dishes.json' with { type: 'json' }
 
 export const cities = {
   Bengaluru: [12.9716, 77.5946],

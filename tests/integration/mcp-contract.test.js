@@ -8,7 +8,7 @@ before(async () => {
   process.env.DATABASE_URL = process.env.TWIGGY_TEST_DATABASE_URL || ''
   process.env.DB_PATH = ':memory:'
   process.env.PORT = '0'
-  server = (await import('./server.js')).server
+  server = (await import('../../server.js')).server
   await new Promise((resolve) => server.on('listening', resolve))
   base = 'http://127.0.0.1:' + server.address().port
 })

@@ -33,9 +33,9 @@ try {
     process.execPath,
     [
       '--test',
-      'commerce.test.js',
-      'mcp-contract.test.js',
-      'persistence.test.js',
+      'tests/integration/commerce.test.js',
+      'tests/integration/mcp-contract.test.js',
+      'tests/integration/persistence.test.js',
     ],
     {
       stdio: 'inherit',

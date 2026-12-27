@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { planner } from './planner.js'
+import { planner } from '../src/agent/planner.js'
 
 assert(planner(''), 'Configure LLM_URL and LLM_MODEL in .env first.')
 delete process.env.DATABASE_URL
 process.env.DB_PATH = ':memory:'
 process.env.PORT = '0'
-const { server } = await import('./server.js')
+const { server } = await import('../server.js')
 await new Promise((resolve) => server.on('listening', resolve))
 try {
   const base = 'http://127.0.0.1:' + server.address().port + '/api/'

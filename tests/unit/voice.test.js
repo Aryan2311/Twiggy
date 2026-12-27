@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { setupVoice } from './public/voice.js'
+import { setupVoice } from '../../public/voice.js'
 
 function fixture(supported = true) {
   const elements = {}

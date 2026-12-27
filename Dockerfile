@@ -4,7 +4,8 @@ COPY package*.json ./
 RUN npm ci --omit=dev && mkdir /data && chown node:node /data
 COPY public public
 COPY twiggy_genie_v1/*.json twiggy_genie_v1/
-COPY server.js storage.js commerce.js genie.js planner.js ./
+COPY src src
+COPY server.js ./
 ENV DB_PATH=/data/twiggy.sqlite
 USER node
 EXPOSE 3000
