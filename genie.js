@@ -44,6 +44,7 @@ function normalizeRequest(raw) {
     .replace(/[.!?]+$/, '')
     .replace(/\s+/g, ' ')
     .replace(/\bless than\s+/g, 'under ')
+    .replace(/\bfor under\b/g, 'under')
     .replace(/\binr\s*(?=\d)/g, '₹')
     .replace(/^haan(?: ji)?(?: order (?:kar do|kardo))?$/, 'haan')
     .replace(
@@ -296,7 +297,12 @@ async function interpret(raw, s, call, confirmation) {
   let model,
     plan,
     offline = false
-  if (!editing && !adding && !list) {
+  const budgetOnly =
+    budget &&
+    /^(?:(?:get|find|suggest|recommend) (?:me )?)?(?:a meal |something |food )?(?:under|below|within|max|up to|budget)\s*(?:₹|rs\.?)?\s*\d+(?: please)?$/.test(
+      t,
+    )
+  if (!editing && !adding && !list && !budgetOnly) {
     try {
       model = planner(raw)
       if (model) {

@@ -240,8 +240,11 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
       assert.equal(requests.length, count)
       mode = 'repeat-budget'
       const priced = await chat('Get me a meal for less than INR 350')
+      assert.equal(requests.length, count)
       assert.equal(priced.kind, 'preview')
       assert(priced.preview.total < 350)
+      assert.equal((await chat('spicy vegetarian under ₹300')).kind, 'preview')
+      assert.equal(requests.length, count + 1)
       mode = 'race'
       assert.equal((await chat('spicy vegetarian dinner')).kind, 'error')
       assert.equal(
