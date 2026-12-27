@@ -64,8 +64,46 @@ async function interpret(raw, s, call, confirmation) {
       return ask('Your cart is empty. What are you craving?')
     return { preview: true }
   }
+  const adjust = t.match(
+    /^(remove one|remove|delete|drop|take out|add one more|one more|one less)(?: (?:of |the )?(.+))?$/,
+  )
+  if (adjust) {
+    const cart = await call('view_cart')
+    const [, verb, target] = adjust
+    const matches = cart.items.filter(
+      (d) =>
+        !target || target === 'it' || d.name.toLowerCase().includes(target),
+    )
+    if (matches.length !== 1) return ask('Which dish in your cart do you mean?')
+    const item = matches[0]
+    const quantity = verb.includes('more')
+      ? item.quantity + 1
+      : verb.includes('one')
+        ? item.quantity - 1
+        : 0
+    if (quantity > 99) return ask('How many servings between 1 and 99?')
+    if (!quantity && cart.items.length === 1) {
+      await call('add_to_cart', { action: 'clear' })
+      return {
+        kind: 'cleared',
+        text: 'I removed ' + item.name + '. Your cart is empty.',
+      }
+    }
+    return { edit: { action: 'set', dish_id: item.id, quantity } }
+  }
+  const adding = s.lines.length > 0 && /^(?:also )?add\b/.test(t)
+  const refining =
+    s.lines.length > 0 &&
+    /^(?:and |but |actually |only |keep it )?(?:under |within |below |no |without |in \d+ min|make it |cheaper|faster|something else|another option|more spicy|spicier)/.test(
+      t,
+    )
   const editing =
-    /\b(make it|change to|swap|replace|less spicy|milder|double it)\b/.test(t)
+    !adding &&
+    (refining ||
+      /\b(?:cheaper|faster)\b/.test(t) ||
+      /\b(make it|change to|swap|replace|less spicy|milder|double it)\b/.test(
+        t,
+      ))
   const old = s.lines.length === 1 ? s.lines[0] : null
   if (editing && !old) return ask('Which dish should I change?')
   const count = t.match(
@@ -100,8 +138,17 @@ async function interpret(raw, s, call, confirmation) {
       },
     }
   }
-  const f = editing ? { ...s.constraints } : {}
-  delete f.dish_query
+  const f = editing || adding ? { ...s.constraints } : {}
+  const cart = editing || adding ? await call('view_cart') : null
+  const current = cart?.items[0]
+  if (!refining || adding || /something else|another option/.test(t))
+    delete f.dish_query
+  if (editing && /cheaper/.test(t)) {
+    const ceiling = cart.total - 1
+    if (ceiling < 1) return refuse('There is no lower price available.')
+    f.max_price = Math.min(f.max_price ?? Infinity, ceiling)
+  }
+  if (editing && /faster/.test(t)) f.max_eta = cart.eta_minutes - 1
   const budget = t.match(
     /(under|below|within|budget|max|up to)\s*(?:₹|rs\.?)?\s*(\d+)/,
   )
@@ -114,9 +161,11 @@ async function interpret(raw, s, call, confirmation) {
   else if (/\b(veg|vegetarian|shakahari)\b/.test(t) && !/\bnon[- ]?veg/.test(t))
     f.veg = true
   if (/less spicy|milder/.test(t)) {
-    const current = await call('view_cart')
-    f.max_spice = current.items[0].spice_level - 1
+    f.max_spice = current.spice_level - 1
     delete f.min_spice
+  } else if (editing && /more spicy|spicier/.test(t)) {
+    f.min_spice = current.spice_level + 1
+    delete f.max_spice
   } else if (/mild|not spicy|kam teekha/.test(t)) f.max_spice = 2
   else if (/spicy|teekha|tikha/.test(t)) f.min_spice = 4
   if (/vegan|lactose|sesame|mustard|garlic|onion|fish allergy/.test(t))
@@ -172,7 +221,7 @@ async function interpret(raw, s, call, confirmation) {
   if (!from && /biryani|rice|paneer|chicken|egg|dosa|prawn|roll/.test(query))
     f.dish_query = query
   let model, plan
-  if (!editing) {
+  if (!editing && !adding) {
     try {
       model = planner(raw)
       if (model) {
@@ -221,14 +270,16 @@ async function interpret(raw, s, call, confirmation) {
   )
     return ask('What dish or cuisine would you like?')
   const cap = Math.min(p.budget ?? Infinity, f.max_price ?? Infinity)
-  if (cap < q) return refuse('That quantity exceeds your budget.')
+  const available = cap - (adding ? cart.total : 0)
+  if (available < q) return refuse('That quantity exceeds your budget.')
   const search = { ...f, query, limit: 20 }
-  if (Number.isFinite(cap)) search.max_price = Math.floor(cap / q)
+  if (adding) search.restaurant_id = current.restaurant_id
+  if (Number.isFinite(available)) search.max_price = Math.floor(available / q)
 
-  return { search, q, f, cap, editing, old, model, plan }
+  return { search, q, f, cap, editing, adding, old, model, plan }
 }
 
-async function choose({ editing, old, model, plan, q, f }, dishes) {
+async function choose({ editing, adding, old, model, plan, q, f }, dishes) {
   let d = dishes.find((d) => !editing || d.id !== old.id)
   if (model && d) {
     try {
@@ -241,9 +292,22 @@ async function choose({ editing, old, model, plan, q, f }, dishes) {
     }
   }
 
+  if (!d && adding)
+    return refuse(
+      'I couldn’t add that from the same kitchen within your limits. Your cart is unchanged.',
+    )
+  if (!d && editing)
+    return refuse(
+      'I couldn’t find a different match within those limits. Your cart is unchanged.',
+    )
   if (!d) return { missing: true }
   return {
-    edit: { dish_id: d.id, quantity: q, action: 'replace', constraints: f },
+    edit: {
+      dish_id: d.id,
+      quantity: q,
+      action: adding ? 'add' : 'replace',
+      constraints: f,
+    },
   }
 }
 
