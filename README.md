@@ -106,7 +106,6 @@ Without DATABASE_URL, local development uses SQLite. Vercel requires DATABASE_UR
 
 - Run `npm run test:pg` to launch a temporary loopback PostgreSQL cluster and exercise the suite without cloud credentials. The embedded server requires a supported platform and a non-root account.
 - Run `npm run check:db` explicitly to verify the configured database. It creates a synthetic guest and one simulated order across three fresh local server processes. This check passed with Neon PostgreSQL 17 in Singapore.
-- Codex implemented both adapters and corrected JSONB key-order sensitivity discovered in the PostgreSQL checkout tests.
 
 ## Enable tool-calling recommendations
 
@@ -114,7 +113,7 @@ The default planner runs offline. To enable a model, copy .env.example to .env a
 
 Run `npm run check:model` for one synthetic request through Genie, MCP and an in-memory database. This uses up to two provider requests, may incur fees and stops at preview. The regular test suite uses a local provider fixture. The 40-case evaluation always runs offline.
 
-Genie uses LangGraph.js to route each turn. Search and checkout use the official MCP client over linked in-process transports. External clients use Streamable HTTP at /mcp. Both paths share one tool registry and the same per-user transaction rules. Codex implemented the graph and tested concurrent edits, including a separate HTTP client changing the cart during model selection.
+Genie uses LangGraph.js to route each turn. Search and checkout use the official MCP client over linked in-process transports. External clients use Streamable HTTP at /mcp. Both paths share one tool registry and the same per-user transaction rules. The integration tests cover a second HTTP client changing the cart during model selection.
 
 With model mode enabled, the provider receives the new search message and up to five filtered dish summaries. Do not enter private information in chat. The app does not attach stored addresses, account tokens or confirmation IDs to model messages. Explicit checkout and order management stay local. Network failures, rate limits and server outages can trigger a menu shortlist if Genie recognises the request. These suggestions do not change the cart. Invalid tool calls are rejected.
 
@@ -168,7 +167,7 @@ The same actions accept JSON at POST /api/{tool_name}. POST /api/signup takes em
 
 The [release verification report](docs/verification.md) records the tested revision, Chrome Incognito walkthrough, live MCP checkout and regression results.
 
-Run `npm test` for 87 automated checks. The 34 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, atomic multi-item changes, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
+Run `npm test` for 87 automated checks. The 34 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, atomic multi-item changes, stale approvals and concurrent checkout. The competition's hidden tests are unavailable.
 
 Run `npm run eval` with no running server required. The harness starts a temporary server and in-memory SQLite, creates a fresh profile per supplied intent, sends the original text through HTTP chat and the SDK MCP client, then independently checks cart contents and absence of checkout. It stops at the initial answer. Separate tests cover follow-up edits and placement.
 
@@ -202,7 +201,7 @@ Run `npm run eval:live` with the model configured. It sends six supplied cases (
 
 With Groq openai/gpt-oss-20b, the first run passed 4/6. The second passed 3/6 with two failed provider calls. After limiting candidates to five and pacing the run, 5/6 passed, with zero measured violations, 2 MCP calls per prompt and mean latency of 1,287 ms. All eight provider calls returned HTTP 200, using 5,268 input and 2,245 output tokens. Provider billing was not measured. The light Jain lunch request triggered an unnecessary ingredient question. This small sample includes deterministic guardrails and does not estimate success across all 40 prompts.
 
-Codex expanded the test suite, fixed combined exclusions and cart-limit retention, and added the live evaluation. The original 40-prompt scoring criteria remain unchanged.
+The original 40-prompt scoring criteria remain unchanged.
 
 ## Feature status and limitations
 
@@ -225,9 +224,11 @@ docker build -t twiggy .
 docker run --rm -p 3000:3000 -v twiggy-data:/data twiggy
 ```
 
-Codex deployed the app using the Vercel CLI and verified public access, token issuance, MCP discovery, allergy rejection and a streamed chat preview with fresh guests. Run `npm run check:deploy -- https://twiggy-rho.vercel.app` after redeploying. Deploy changes manually with `npx vercel --prod` from the linked workspace until Git integration is configured. The Docker build remains unverified. Edge rate limits, guest retention, backups and monitoring remain follow-up work.
+Run `npm run check:deploy -- https://twiggy-rho.vercel.app` after redeploying. Deploy changes manually with `npx vercel --prod` from the linked workspace until Git integration is configured. The Docker build remains unverified. Edge rate limits, guest retention, backups and monitoring remain follow-up work.
 
 ## AI usage log
+
+Codex implemented the SQLite and PostgreSQL adapters and LangGraph workflow, fixed JSONB key ordering, combined exclusions and cart-limit retention, and tested concurrent edits. It also added the live evaluation, deployed via the Vercel CLI and checked the public demo with fresh guest sessions.
 
 On December 27, Codex separated the agent, commerce, MCP, routes and storage modules and reran the default suite (87 passed), the PostgreSQL commerce, MCP and persistence subset (39 passed), and the 40 supplied intents. The measured 34 ms mean is for the local offline evaluation. Codex also used Inspector 2.21.0 against Vercel to check all eight tools with a simulated order and cancellation.
 
