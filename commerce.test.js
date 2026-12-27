@@ -106,7 +106,14 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
     0,
   )
   assert.equal((await chat('yes', a.preview.confirmation_id)).kind, 'clarify')
-  const c = await chat('yes', b.preview.confirmation_id)
+  assert.equal((await chat('nahi', b.preview.confirmation_id)).kind, 'declined')
+  assert(
+    (await call('place_order', { confirmation_id: b.preview.confirmation_id }))
+      .isError,
+  )
+  const renewed = await chat('preview order')
+  assert.equal(renewed.preview.total, b.preview.total)
+  const c = await chat('yes', renewed.preview.confirmation_id)
   assert.equal(c.kind, 'placed')
   assert.equal((await call('track_order')).structuredContent.status, 'PLACED')
   assert.equal(

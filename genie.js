@@ -251,6 +251,23 @@ async function bundle(text, filters, cart, profile, call) {
 }
 
 async function interpret(raw, s, call, confirmation) {
+  // Match a complete refusal before normalizing Hindi ingredient exclusions.
+  const reply = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[.!]+$/, '')
+    .replace(/\s+/g, ' ')
+  if (
+    /^(?:no(?:,? (?:thanks|thank you))?|nope|not now|do not order|don['’]t order|nahin?|nhi|mat karo|order mat karo)$/.test(
+      reply,
+    )
+  )
+    return {
+      kind: 'declined',
+      text: /^(?:nahin?|nhi|mat karo|order mat karo)$/.test(reply)
+        ? 'Order nahi kiya. Cart mein koi badlav nahi hua.'
+        : 'No order placed. Your cart is unchanged.',
+    }
   const t = normalizeRequest(raw)
   const p = s.profile
   if (
@@ -295,7 +312,7 @@ async function interpret(raw, s, call, confirmation) {
       return ask('Which cart should I confirm? Ask for a preview first.')
     return { approve: true }
   }
-  if (/^(no|clear( cart)?|empty cart|nahi)$/.test(t)) {
+  if (/^(clear( cart)?|empty cart)$/.test(t)) {
     await call('add_to_cart', { action: 'clear' })
     return { kind: 'cleared', text: 'Cart cleared. Nothing ordered.' }
   }

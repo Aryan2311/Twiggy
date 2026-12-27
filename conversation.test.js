@@ -63,6 +63,29 @@ test('explicit meal windows rank matching dishes while named dishes take priorit
   assert(specific.choices.every((d) => /dosa/i.test(d.name)))
   assert.equal(specific.choicePrompt, undefined)
 })
+test('standalone declines keep the cart and never become ingredient exclusions', async () => {
+  const { say, state, call } = session()
+  await call('add_to_cart', { dish_id: 'D0001' })
+  const before = structuredClone(state.lines)
+  for (const text of [
+    'no',
+    'No, thanks!',
+    'no thank you',
+    'nahi',
+    'nahin',
+    'nhi',
+    'order mat karo',
+    'not now',
+    "don't order",
+  ]) {
+    const result = await say(text)
+    assert.equal(result.kind, 'declined', text)
+    assert.deepEqual(state.lines, before)
+    assert.equal(state.orders.length, 0)
+  }
+  assert.equal((await say('clear cart')).kind, 'cleared')
+  assert.deepEqual(state.lines, [])
+})
 test('time ceilings do not become rupee limits', async () => {
   const { say } = session()
   const out = await say('show me options within 30 minutes')

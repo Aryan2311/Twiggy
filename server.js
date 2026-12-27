@@ -132,12 +132,10 @@ app.post('/api/group/guest', async (req, res) => {
     })
     res.json(result)
   } catch {
-    res
-      .status(400)
-      .json({
-        error:
-          'Link closed or item unavailable within the host’s limits. Refresh to check.',
-      })
+    res.status(400).json({
+      error:
+        'Link closed or item unavailable within the host’s limits. Refresh to check.',
+    })
   }
 })
 app.use(async (req, res, next) => {
@@ -304,6 +302,14 @@ app.post('/api/chat', async (req, res) => {
         turn,
       )
     const out = await respond(text, state, call, req.body.confirmation_id)
+    if (out.kind === 'declined' && state.pending)
+      await mutate(
+        req.uid,
+        (s) => {
+          s.pending = null
+        },
+        turn,
+      )
     if (out.offer)
       await mutate(
         req.uid,
