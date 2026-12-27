@@ -49,6 +49,29 @@ async function user(t, profile = {}) {
   return invoke
 }
 
+test('combined cart changes validate every line before replacing a cart', async (t) => {
+  const invoke = await user(t, { allergens: ['tree nuts'], budget: 650 })
+  const original = await invoke('add_to_cart', { dish_id: 'D0001' })
+  for (const dish_id of ['D0004', 'D0002', 'D0001', 'missing']) {
+    await invoke(
+      'add_to_cart',
+      {
+        action: 'replace',
+        dish_id: 'D0001',
+        additional_items: [{ dish_id, quantity: 1 }],
+      },
+      true,
+    )
+    assert.deepEqual(await invoke('view_cart'), original)
+  }
+  const cart = await invoke('add_to_cart', {
+    action: 'replace',
+    dish_id: 'D0005',
+    additional_items: [{ dish_id: 'D0006', quantity: 1 }],
+  })
+  assert.equal(cart.items.length, 2)
+})
+
 for (const [label, profile, dish_id] of [
   ['plural peanut', { allergens: ['Peanuts'] }, 'D0010'],
   ['groundnut alias', { allergens: ['groundnuts'] }, 'D0010'],

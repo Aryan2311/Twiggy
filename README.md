@@ -81,7 +81,7 @@ The same actions accept JSON at POST /api/{tool_name}. POST /api/signup takes em
 
 ## Evaluation
 
-Run `npm test` for 61 automated checks. The 31 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
+Run `npm test` for 67 automated checks. The 32 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, atomic multi-item changes, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
 
 Run `npm run eval` with no running server required. The harness starts a temporary server and in-memory SQLite, creates a fresh profile per supplied intent, sends the original text through HTTP chat and the SDK MCP client, then independently checks cart contents and absence of checkout. It stops at the initial answer. Separate tests cover follow-up edits and placement.
 
@@ -109,7 +109,7 @@ Codex expanded the test suite, fixed combined exclusions and cart-limit retentio
 ## Feature status and limitations
 
 - M1–M3 deployed with persistent user state, filtered menus, typed MCP tools and simulated tracking.
-- M4 supports optional tool-calling recommendations, offline parsing, single-dish edits, clarifications and preview approval. New recommendations replace the cart. It can miss unfamiliar phrasing, compound exclusions and multiple dishes. Save dietary restrictions in the profile.
+- M4 supports optional tool-calling recommendations, offline parsing, targeted edits, clarifications and preview approval. Try “order 2 dosas and one idli under ₹1200, no peanuts & dairy” in Bengaluru. Genie searches up to 100 results per dish, chooses a single kitchen and checks the whole cart before saving. New recommendations replace the cart. Start with “add” to keep existing items. Use up to ten named dishes with shared restrictions. Unfamiliar phrasing and per-person restrictions can be missed. Save dietary restrictions in the profile.
 - M5 checks profile constraints in commerce on every mutation and checkout. Only listed seed allergens are known. Cross-contact and unlisted ingredients are unknown.
 - M6 includes all 40 prompts. Streaming replies, expandable tool calls, last single-order reuse and SSE status updates are available. Voice dictation depends on browser support and has not been verified. No group orders or voice output.
 - The simulator advances every 15 seconds independent of displayed ETA. There are no payments, taxes, delivery fees or real deliveries.

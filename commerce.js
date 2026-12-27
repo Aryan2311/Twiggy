@@ -154,9 +154,14 @@ export const tools = {
     { restaurant, dishes: dish.array() },
   ],
   add_to_cart: [
-    'Add a dish by ID. set changes quantity (zero removes), replace starts a new cart, clear empties it. Optional constraints apply to the entire cart.',
+    'Add a dish by ID. For add or replace, additional_items are validated together with the first dish. set changes quantity (zero removes), replace starts a new cart, clear empties it. Optional constraints apply to the entire cart.',
     {
       dish_id: str.optional(),
+      additional_items: z
+        .array(z.object({ dish_id: str, quantity }).strict())
+        .min(1)
+        .max(9)
+        .optional(),
       quantity: num.int().min(0).max(99).optional(),
       action: z.enum(['add', 'set', 'replace', 'clear']).optional(),
       constraints: z.object(filters).strict().optional(),
@@ -333,6 +338,10 @@ export function run(s, name, input, now = Date.now()) {
   }
   if (name === 'view_cart') return summary()
   if (name === 'add_to_cart') {
+    check(
+      !a.additional_items || !['set', 'clear'].includes(a.action),
+      'Additional items require add or replace.',
+    )
     const reset = ['replace', 'clear'].includes(a.action)
     const lines = reset ? [] : structuredClone(s.lines)
     const f =
@@ -342,12 +351,15 @@ export function run(s, name, input, now = Date.now()) {
             reset ? {} : s.constraints || {},
             a.constraints ?? {},
           )
-    if (a.action !== 'clear') {
-      check(menu.has(a.dish_id), 'Unknown dish.')
-      const i = lines.findIndex((l) => l.id === a.dish_id)
-      const q = a.quantity ?? 1
+    // Work on a copy until every line and the combined total pass summary.
+    for (const item of a.action === 'clear'
+      ? []
+      : [a, ...(a.additional_items ?? [])]) {
+      check(menu.has(item.dish_id), 'Unknown dish.')
+      const i = lines.findIndex((l) => l.id === item.dish_id)
+      const q = item.quantity ?? 1
       check(q || a.action === 'set', 'Invalid quantity.')
-      if (i < 0 && q) lines.push({ id: a.dish_id, quantity: q })
+      if (i < 0 && q) lines.push({ id: item.dish_id, quantity: q })
       else if (!q) {
         check(i >= 0, 'Dish missing.')
         lines.splice(i, 1)

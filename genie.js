@@ -81,6 +81,118 @@ function normalizeRequest(raw) {
     .replace(/\b(?:dikhao|batao)\b/g, 'options')
 }
 
+// Resolve each dish against the same filtered catalog before writing any lines.
+async function bundle(text, filters, cart, profile, call) {
+  const parts = text
+    .replace(/,\s*whatever they recommend$/, '')
+    .replace(/\b\d+\s*(?:minutes?|mins?)\s+mein\b/g, ' ')
+    .replace(
+      /\b(?:under|below|within|budget|max|up to|in)\s*(?:of |is )?(?:₹|rs\.?)?\s*\d+\s*(?:minutes?|mins?)?\b/g,
+      ' ',
+    )
+    .replace(
+      /\b(?:i am |i'm )?(?:vegetarian|veg|jain)\b|\b(?:please|order|get me|add|also|spicy|mild|total|altogether)\b/g,
+      ' ',
+    )
+    .split(/\s*(?:,|\+|&|\b(?:and|plus|aur)\b)\s*/)
+    .map((part) => part.trim().replace(/\s+/g, ' '))
+    .filter((part) => part && !/^(?:i am|i'm|i’m|i)$/.test(part))
+  if (parts.length < 2) return null
+  if (
+    parts.length > 10 ||
+    /\b(?:for|each|or|from|options|show|instead|replace|remove|swap)\b/.test(
+      text,
+    )
+  )
+    return ask(
+      'Please list the dishes and quantities separately, like “2 dosas and 1 idli”.',
+    )
+  const requests = parts.map((part) => {
+    const [, count, name] = part.match(
+      /^(?:(\d+|one|two|three|four|a|an)\s+)?(.+)$/,
+    )
+    const quantity =
+      { one: 1, two: 2, three: 3, four: 4, a: 1, an: 1 }[count] ??
+      Number(count ?? 1)
+    return {
+      quantity,
+      query: name.replace(
+        /\b(dosa|idli|vada|paratha|biryani|roll|salad|jamun)s\b/g,
+        '$1',
+      ),
+    }
+  })
+  if (
+    requests.some(
+      (r) => r.quantity < 1 || r.quantity > 99 || !/^[a-z ]+$/.test(r.query),
+    )
+  )
+    return ask('Please give a dish name and 1 to 99 servings for each item.')
+  const available =
+    Math.min(profile.budget ?? Infinity, filters.max_price ?? Infinity) -
+    (cart?.total ?? 0)
+  if (available < 1)
+    return refuse('There is no room in the budget for these items.')
+  const kitchens = new Map()
+  for (const { query, quantity } of requests) {
+    const { dishes } = await call('search_restaurants', {
+      ...filters,
+      restaurant_id: cart?.items[0]?.restaurant_id ?? filters.restaurant_id,
+      dish_query: query,
+      limit: 100,
+    })
+    const best = new Map()
+    for (const d of dishes) {
+      const id = d.restaurant_id
+      if (
+        !(' ' + d.name.toLowerCase().split(' (')[0] + ' ').includes(
+          ' ' + query + ' ',
+        )
+      )
+        continue
+      if (!best.has(id) || d.price < best.get(id).price) best.set(id, d)
+    }
+    if (!best.size)
+      return ask(
+        'I couldn’t match “' +
+          query +
+          '” within your restrictions. Which dish should I use instead? Please repeat the full list.',
+      )
+    for (const [id, d] of best) {
+      if (!kitchens.has(id)) kitchens.set(id, { items: [], total: 0 })
+      const group = kitchens.get(id)
+      group.items.push({ dish_id: d.id, quantity })
+      group.total += quantity * d.price
+    }
+  }
+  const match = [...kitchens.values()]
+    .filter((k) => k.items.length === requests.length)
+    .sort((a, b) => a.total - b.total)[0]
+  if (!match)
+    return ask(
+      'No single kitchen can provide all these items. Which dish should I keep?',
+    )
+  if (match.total > available)
+    return refuse(
+      'The cheapest matching combination costs ₹' +
+        match.total +
+        ', over the remaining budget. Your cart is unchanged.',
+    )
+  if (new Set(match.items.map((i) => i.dish_id)).size !== requests.length)
+    return ask(
+      'Two items match the same dish. Please combine their quantities or specify different dishes.',
+    )
+  const [first, ...additional_items] = match.items
+  return {
+    edit: {
+      action: cart ? 'add' : 'replace',
+      ...first,
+      additional_items,
+      constraints: filters,
+    },
+  }
+}
+
 async function interpret(raw, s, call, confirmation) {
   const t = normalizeRequest(raw)
   const p = s.profile
@@ -104,6 +216,7 @@ async function interpret(raw, s, call, confirmation) {
     const edit = s.offer.options[index]
     return edit ? { edit } : ask('Which of the listed options would you like?')
   }
+  if (pick) return ask('Please request fresh options before choosing a number.')
   if (/^(yes|confirm|haan|ha|place order|yes please)$/.test(t)) {
     if (!confirmation && s.offer?.options)
       return ask('Which option would you like? Please ask for the list again.')
@@ -274,24 +387,40 @@ async function interpret(raw, s, call, confirmation) {
   const ingredient = String.raw`(?:tree[ _-]nuts?|peanuts?|groundnuts?|nuts?|cashews?|walnuts?|almonds?|soya?|dairy|milk|eggs?|shellfish|prawns?|shrimp|crab|gluten|wheat)\b`
   const group =
     ingredient +
-    '(?:(?: *, *(?:(?:and|or) +)?| +(?:and|or|aur) +| */ *)' +
+    '(?:(?: *, *(?:(?:and|or) +)?| +(?:and|or|aur) +| *[/&+] *)' +
     ingredient +
     ')*'
   const restrictions = new RegExp(
-    '\\b(?:no |without |avoid |allergic to |exclude |free of |cannot eat |can.t eat |allergies?:? +)(' +
+    '\\b(?:no |without |avoid |allergic to |exclude |free of |cannot eat |can.t eat |allerg(?:y|ies):? +)(' +
       group +
       ')|\\b(' +
       group +
       ')[ -](?:free|allergy|allergies)\\b',
     'g',
   )
-  queryText = queryText.replace(restrictions, (_, prefix, suffix) => {
-    for (const item of (prefix || suffix).match(new RegExp(ingredient, 'g'))) {
-      for (const id of canonicalAllergens(item)) exclusions.add(id)
-    }
-    return ' '
-  })
+  let unknownRestriction = false
+  queryText = queryText.replace(
+    restrictions,
+    (whole, prefix, suffix, offset, source) => {
+      const tail = source.slice(offset + whole.length)
+      if (
+        prefix &&
+        /^\s*(?:[&+/]|\b(?:and|or|aur)\b|,)\s*(?!$)/.test(tail) &&
+        !/^\s*(?:[&+/]|\b(?:and|or|aur)\b|,)\s*(?:i\b|i'm|no\b|without\b|avoid\b|under\b|within\b|in \d|vegetarian\b|veg\b|jain\b|spicy\b|mild\b|please\b)/.test(
+          tail,
+        )
+      )
+        unknownRestriction = true
+      for (const item of (prefix || suffix).match(
+        new RegExp(ingredient, 'g'),
+      )) {
+        for (const id of canonicalAllergens(item)) exclusions.add(id)
+      }
+      return ' '
+    },
+  )
   if (
+    unknownRestriction ||
     /allerg|without|\bno |avoid|\bnahi\b|mat dalna|\bexclude\b|[ -]free\b|cannot eat|can.t eat/.test(
       queryText,
     )
@@ -309,6 +438,14 @@ async function interpret(raw, s, call, confirmation) {
     )
   if (editing && /swap|replace/.test(t))
     queryText = queryText.split(/\b(?:for|with)\b/).at(-1)
+  if (/\bor\b/.test(queryText))
+    return ask(
+      'Which dish would you prefer? Please specify one choice or ask for options.',
+    )
+  if (!editing && /[+&,]|\b(?:and|plus|aur)\b/.test(queryText)) {
+    const result = await bundle(queryText, f, adding ? cart : null, p, call)
+    if (result) return result
+  }
   const from = t.match(/\bfrom ([^,]+)/)
   const words = queryText.match(
     /\b(?:chicken|egg|mutton|prawn|fish|crab|paneer|biryani|rice|fried|dosa|masala|idli|upma|vada|pav|chaat|noodles|manchurian|tikka|salad|dal|paratha|chole|curry|brownie|rasmalai|gulab|jamun|chikki|khichdi|thali|roll|bhel|puri|lemon|desserts?|chinese|healthy|seafood|south indian|north indian|street food)\b/g,

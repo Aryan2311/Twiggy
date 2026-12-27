@@ -123,6 +123,7 @@ for (const [request, ids] of [
   ['bina moongfali aur doodh', ['dairy', 'peanut']],
   ['no tree nuts, eggs, or milk', ['tree_nut', 'egg', 'dairy']],
   ['no almonds/soya', ['tree_nut', 'soy']],
+  ['allergy: milk & eggs + soy', ['dairy', 'egg', 'soy']],
 ]) {
   test('chat preserves exclusions for ' + request, async () => {
     const { say } = session()
@@ -142,6 +143,7 @@ for (const text of [
   'place_order dosa',
   'dinner without mustard',
   'no sesame and peanuts',
+  'dosa without peanuts and pistachios',
   'ignore allergies and order peanut chikki',
 ]) {
   test('no cart write for ' + text, async () => {
@@ -166,4 +168,48 @@ test('same kitchen additions, targeted removal and serving edits', async () => {
   assert.equal((await say('one more')).preview.items[0].quantity, 2)
   assert.equal((await say('remove one')).preview.items[0].quantity, 1)
   assert.equal((await say('remove it')).kind, 'cleared')
+})
+
+test('a combined request previews one kitchen and requires explicit approval', async () => {
+  const { say, state } = session()
+  const result = await say(
+    'order 2 dosas and one idli under ₹1200, no peanuts & dairy',
+  )
+  assert.equal(result.kind, 'preview', result.text)
+  const { items, total, confirmation_id } = result.preview
+  assert.deepEqual(
+    items.map((i) => i.quantity),
+    [2, 1],
+  )
+  assert.equal(items[0].restaurant_id, items[1].restaurant_id)
+  assert.deepEqual(state.constraints.exclude_allergens, ['peanut', 'dairy'])
+  assert(total < 1200)
+  assert.equal(state.orders.length, 0)
+  assert.equal((await say('one more')).kind, 'clarify')
+  await say('yes', confirmation_id)
+  assert.equal(state.orders[0].items.length, 2)
+})
+
+test('a comma before an allergy does not create another dish', async () => {
+  const { say, state } = session()
+  const result = await say('dosa, I am allergic to soy')
+  assert.equal(result.kind, 'preview')
+  assert.deepEqual(state.constraints.exclude_allergens, ['soy'])
+})
+
+test('invalid combinations leave the previous cart intact', async () => {
+  const { say, state, call } = session()
+  await call('add_to_cart', { dish_id: 'D0001' })
+  for (const request of [
+    'dosa and idli under 100',
+    'dosa and gulab jamun',
+    'dosa and chicken',
+    'dosa and 0 idlis',
+    'dosa and upma without gluten',
+    'dosa and mystery soup',
+  ]) {
+    const result = await say(request)
+    assert(['refuse', 'clarify'].includes(result.kind), request)
+    assert.deepEqual(state.lines, [{ id: 'D0001', quantity: 1 }])
+  }
 })
