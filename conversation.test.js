@@ -110,6 +110,7 @@ test('Hinglish combined order, targeted removal and tracking', async () => {
   assert.equal(state.constraints.max_eta, 40)
   assert.match(pair.text, /haan/)
   const edit = await say('cart se idli hata do')
+  assert.match(edit.text, /haan/)
   assert.equal(edit.preview.items.length, 1)
   assert.equal((await say('mera cart dikhao')).kind, 'preview')
   const id = state.pending.confirmation_id

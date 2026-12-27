@@ -48,7 +48,7 @@ const hindiNumbers = {
   panch: 5,
 }
 const hinglish =
-  /\b(?:mujhe|mere|mera|mujhko|chahiye|chahie|dikha[o]?|dikhaana|batao|bina|nahi|nahin|mat|aur|teekha|tikha|rupaye|andar|karo|kardo|kar do|haan|wala|wali|pehla|dusra|doosra|teesra|hatao|khali|kahan|jaldi|sasta|shakahari|ek|teen|moongfali|doodh|mein)\b/i
+  /\b(?:mujhe|mere|mera|mujhko|chahiye|chahie|dikha[o]?|dikhaana|batao|bina|nahi|nahin|mat|aur|teekha|tikha|rupaye|andar|karo|kardo|kar do|haan|wala|wali|pehla|dusra|doosra|teesra|hatao|hata do|nikaal do|khali|kahan|jaldi|sasta|shakahari|ek|teen|moongfali|doodh|mein)\b/i
 
 function normalizeRequest(raw) {
   return (
