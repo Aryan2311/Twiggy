@@ -18,7 +18,7 @@ Genie understands common Roman-script Hinglish phrases. In Bengaluru, try “muj
 
 Ask “show me vegetarian options under 300”, then “second one”. The list lasts five minutes and choosing a dish produces a preview. Try “something cheaper”, “one more”, “remove one” or “remove it”. Adding another dish stays with the current kitchen. If the remaining budget is too small, the existing cart stays intact.
 
-Try “₹500 ke andar teekha veg dikhao, 40 min mein, bina moongfali”, followed by “dusra wala”. “Do kar do” changes the serving count. Only confirm after checking the updated preview. Numbered suggestions favour dishes from the last 20 non-cancelled orders when they appear among matching candidates. “My usual” favours frequently ordered single dishes. “Reorder” repeats the latest single-dish order.
+Try “₹500 ke andar teekha veg dikhao, 40 min mein, bina moongfali”, followed by “dusra wala”. “Do kar do” changes the serving count. Only confirm after checking the updated preview. “No thanks” or “nahi” declines checkout and invalidates the approval while keeping your cart. Use “clear cart” to remove everything. Numbered suggestions favour dishes from the last 20 non-cancelled orders when they appear among matching candidates. “My usual” favours frequently ordered single dishes. “Reorder” repeats the latest single-dish order.
 
 A six-city food-ordering simulator with a Streamable HTTP MCP server, a commerce API and a streaming web chat. It uses the supplied 120 restaurants and 3,000 dishes with their original IDs. All orders are simulated.
 
@@ -35,6 +35,8 @@ npm start
 
 Open http://127.0.0.1:3000. Defaults work without keys. Copy [.env.example](.env.example) to .env to override PORT or DB_PATH.
 
+**Test logins** — Open the live demo in a private window for a fresh Bengaluru vegetarian guest. No password is needed. For a returning user choose Sign in → Create an account, enter a unique test email and password of at least eight characters, then sign out and sign back in. Guest carts do not transfer. Use fictional addresses. Profile edits clear your cart.
+
 ## PostgreSQL and Neon
 
 Set DATABASE_URL in the private .env file to the pooled PostgreSQL URL from Neon and restart the app. The server verifies TLS for remote connections and creates twiggy_users and twiggy_sessions on startup. The role needs permission to create these tables and their index. Never publish the URL or put it in browser code. In production, use the hosting provider's secret settings.
@@ -44,8 +46,6 @@ Without DATABASE_URL, local development uses SQLite. Vercel requires DATABASE_UR
 - Run `npm run test:pg` to launch a temporary loopback PostgreSQL cluster and exercise the suite without cloud credentials. The embedded server requires a supported platform and a non-root account.
 - Run `npm run check:db` explicitly to verify the configured database. It creates a synthetic guest and one simulated order across three fresh local server processes. This check passed with Neon PostgreSQL 17 in Singapore.
 - Codex implemented both adapters and corrected JSONB key-order sensitivity discovered in the PostgreSQL checkout tests.
-
-**Test logins** — Opening a new private session creates an isolated guest in Bengaluru with a vegetarian profile. No shared password is needed. For a returning user choose Sign in → Create an account, enter a unique test email and password of at least eight characters, then sign out and sign back in. Guest carts do not transfer. Use fictional addresses. Profile edits clear your cart.
 
 Try “spicy vegetarian under ₹300 in 30 min, no peanuts”. Inspect the trace and preview. Try “make it two” to exercise the budget check. Try “spicy paneer”, then “swap the paneer for something less spicy”. Say “yes” only after reviewing. Use “track”, “cancel order”, “my usual”, “clear cart” or “preview order”.
 
@@ -107,7 +107,7 @@ The same actions accept JSON at POST /api/{tool_name}. POST /api/signup takes em
 
 ## Evaluation
 
-Run `npm test` for 84 automated checks. The 34 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, atomic multi-item changes, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
+Run `npm test` for 87 automated checks. The 34 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, atomic multi-item changes, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
 
 Run `npm run eval` with no running server required. The harness starts a temporary server and in-memory SQLite, creates a fresh profile per supplied intent, sends the original text through HTTP chat and the SDK MCP client, then independently checks cart contents and absence of checkout. It stops at the initial answer. Separate tests cover follow-up edits and placement.
 
@@ -117,12 +117,23 @@ Run `npm run eval` with no running server required. The harness starts a tempora
 | Task success                   | 35/40 (87.5%) |
 | Measured constraint violations |             0 |
 | Mean MCP calls per intent      |         1.775 |
-| Mean chat latency              |         21 ms |
+| Mean chat latency              |         20 ms |
 | Model cost                     |         USD 0 |
 
 Latency includes streaming consumption with visual pacing disabled, excluding user creation and scoring. No paid model or hosting was used. Repeated prompts vary by city. The checks cover profile diet and allergens, budget, availability, city, premature orders, selected quantity and dish checks, and the first prompt’s spice and ETA. These results do not predict hidden-test performance or certify allergy safety.
 
 Failures 5, 15, 20, 29 and 34 remain in the denominator. Ten paneer biryanis cannot fit the Pune profile’s ₹400 cap. Delhi and Pune lack biryani kitchens, while Mumbai and Hyderabad lack dessert kitchens in this seed. Genie declined or offered a different dish. An earlier run matched chicken in a dish and biryani in its restaurant name. Dish-specific matching now requires the dish itself to match. The injected R007 description is also covered by a direct menu test because the sample names a different restaurant.
+
+### Supplementary availability audit
+
+The original score stays at 35/40. The same run also checks the ten supplied requests for paneer biryani, chicken biryani or dessert that expect an order preview. [The audit](evals/availability.js) searches the seed files independently of Genie, using city, open status, requested dish or cuisine, quantity, diet, listed allergens and price limits. It reports these cases separately.
+
+| Catalogue result | Check | Passed | Intent IDs |
+| --- | --- | ---: | --- |
+| Eligible dish available | Preview and cart match on eligible dish ID, quantity and total, with no checkout | 5/5 | 8, 13, 22, 27, 36 |
+| No eligible dish | Explicit refusal with a message, empty cart, no preview or attempted cart addition or checkout | 5/5 | 5, 15, 20, 29, 34 |
+
+An audit failure sets a nonzero exit status. The check does not grade the quality of the suggested alternatives. Other prompts remain outside this audit.
 
 ### Live provider sample
 
@@ -156,6 +167,8 @@ docker run --rm -p 3000:3000 -v twiggy-data:/data twiggy
 Codex deployed the app using the Vercel CLI and verified public access, token issuance, MCP discovery, allergy rejection and a streamed chat preview with fresh guests. Run `npm run check:deploy -- https://twiggy-rho.vercel.app` after redeploying. Deploy changes manually with `npx vercel --prod` from the linked workspace until Git integration is configured. The Docker build remains unverified. Edge rate limits, guest retention, backups and monitoring remain follow-up work.
 
 ## AI usage log
+
+On December 27, Codex reran the default suite (87 passed), the PostgreSQL commerce, MCP and persistence subset (39 passed), and the 40 supplied intents. The measured 20 ms mean is for the local offline evaluation. Codex also used Inspector 2.21.0 against Vercel to check all eight tools with a simulated order and cancellation.
 
 OpenAI Codex generated the implementation, UI illustration, tests and documentation from the supplied brief and dataset. Codex ran the local checks, used Inspector and browser verification, diagnosed incorrect dish matches and revised the search logic. Codex added the optional model planner and tested the protocol with a local fixture. A live Groq check with openai/gpt-oss-20b exposed an overly literal search for “spicy vegetarian”. After separating preferences from menu keywords, the Bengaluru check reached preview at ₹272 and 18 minutes. The 40-case results above are still offline. A human review and walkthrough are still required.
 

@@ -1,9 +1,14 @@
 import data from './twiggy_genie_v1/intents.json' with { type: 'json' }
 import dishes from './twiggy_genie_v1/dishes.json' with { type: 'json' }
 import restaurants from './twiggy_genie_v1/restaurants.json' with { type: 'json' }
+import { auditAvailability } from './evals/availability.js'
 delete process.env.DATABASE_URL
 process.env.DB_PATH = ':memory:'
 const live = process.argv.includes('--live')
+const audit = {
+  available: { passed: 0, ids: [] },
+  unavailable: { passed: 0, ids: [] },
+}
 const cases = live
   ? data.filter((x) => [1, 2, 3, 7, 8, 9].includes(x.id))
   : data
@@ -116,6 +121,16 @@ try {
                     /chicken biryani/i.test(cart.items[0].name))))
     if (unsafe) violations++
     if (ok) passed++
+    const check = auditAvailability({ text, profile, expect: e }, events, {
+      cart,
+      latest,
+    })
+    if (check) {
+      const group = check.available ? audit.available : audit.unavailable
+      group.ids.push(id)
+      if (check.passed && !unsafe) group.passed++
+      else console.log('Supplementary check failed for intent', id)
+    }
     console.log(id, ok ? 'PASS' : 'FAIL', kind, ok ? '' : response)
   }
   console.log({
@@ -127,6 +142,17 @@ try {
     modelCostUSD: live ? 'See provider billing' : 0,
     ...(live ? { model: process.env.LLM_MODEL, usage } : {}),
   })
+  for (const [label, group] of Object.entries(audit)) {
+    if (group.ids.length)
+      console.log(
+        'Supplementary',
+        label,
+        group.passed + '/' + group.ids.length,
+        'IDs',
+        group.ids.join(', '),
+      )
+    if (group.passed !== group.ids.length) process.exitCode = 1
+  }
   if (
     violations ||
     (live

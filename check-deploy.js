@@ -25,6 +25,20 @@ assert.match(
   /Twiggy · Genie/,
 )
 assert.match(await (await request('/app.js')).text(), /sessionStorage/)
+for (const path of [
+  '/group.html',
+  '/group.js',
+  '/voice.js',
+  '/meals.js',
+  '/style.css',
+  '/genie.svg',
+  '/jakarta.woff2',
+]) {
+  const response = await request(path)
+  if (path.endsWith('.js'))
+    assert.match(response.headers.get('content-type'), /javascript/)
+  assert((await response.arrayBuffer()).byteLength > 0, path)
+}
 assert.equal((await (await request('/health')).json()).ok, true)
 const auth = await request('/api/eval/token', {
   method: 'POST',
@@ -85,6 +99,34 @@ try {
   const me = await (await request('/api/me', { headers })).json()
   assert.equal(me.cart.total, 0)
   assert(!me.latest)
+  const chat = await request('/api/chat', {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text: 'Show me spicy vegetarian options under ₹300 in 30 minutes, no peanuts',
+    }),
+  })
+  assert.match(chat.headers.get('content-type'), /application\/x-ndjson/)
+  const events = (await chat.text())
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+  assert(events.some((e) => e.tool === 'search_restaurants'))
+  const choices = events.find((e) => e.kind === 'options')?.choices
+  assert(choices?.length)
+  for (const d of choices) {
+    assert(
+      d.price * d.quantity < 300 && d.spice_level >= 4 && d.eta_minutes <= 30,
+    )
+    assert.equal(d.veg_type, 'veg')
+    assert(!d.allergens.some((a) => ['peanut', 'tree_nut'].includes(a)))
+  }
+  assert.equal((await call('view_cart')).structuredContent.total, 0)
+  console.log(
+    'Verified streamed tool trace and ' +
+      choices.length +
+      ' eligible meal cards with no cart mutation.',
+  )
   console.log(
     'Passed public access, static assets, health, token, eight MCP tools, allergies, diet, injection filtering, budget and stale approval checks.',
   )
