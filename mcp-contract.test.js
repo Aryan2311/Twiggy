@@ -46,8 +46,82 @@ async function user(t, profile = {}) {
     return result.structuredContent
   }
   invoke.raw = (name, args) => client.callTool({ name, arguments: args })
+  invoke.share = async (action = 'start') => {
+    const response = await fetch(base + '/api/group', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ action }),
+    })
+    assert.equal(response.status, 200)
+    return (await response.json()).invite
+  }
   return invoke
 }
+async function guest(invite, args = {}) {
+  return fetch(base + '/api/group/guest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ invite, ...args }),
+  })
+}
+test('guests see only shared fields, add within limits and invalidate old approvals', async (t) => {
+  const host = await user(t, {
+    address: 'Private home',
+    allergens: ['tree_nut'],
+    budget: 650,
+  })
+  await host('add_to_cart', { dish_id: 'D0001' })
+  const invite = await host.share()
+  const { confirmation_id } = await host('preview_order')
+  const data = await (await guest(invite)).json()
+  assert.deepEqual(Object.keys(data).sort(), [
+    'dishes',
+    'expires',
+    'items',
+    'restaurant',
+    'total',
+  ])
+  assert(!JSON.stringify(data).includes('Private home'))
+  assert(data.dishes.some((d) => d.id === 'D0005'))
+  assert(!data.dishes.some((d) => d.id === 'D0004'))
+  for (const args of [
+    { action: 'clear' },
+    { confirmation_id },
+    { dish_id: 'D0004' },
+    { dish_id: 'D0002' },
+    { dish_id: 'D0011' },
+    { dish_id: 'D0005', quantity: 0 },
+  ]) {
+    assert.equal((await guest(invite, args)).status, 400)
+  }
+  const attempts = await Promise.all([
+    guest(invite, { dish_id: 'D0005' }),
+    guest(invite, { dish_id: 'D0005' }),
+  ])
+  assert.deepEqual(attempts.map((r) => r.status).sort(), [200, 400])
+  assert.equal((await host('view_cart')).total, 629)
+  await host('place_order', { confirmation_id }, true)
+  const fresh = await host('preview_order')
+  await host('place_order', { confirmation_id: fresh.confirmation_id })
+  assert.equal((await guest(invite)).status, 400)
+})
+test('rotated, revoked and replaced cart links no longer grant access', async (t) => {
+  const host = await user(t)
+  await host('add_to_cart', { dish_id: 'D0001' })
+  const old = await host.share()
+  const current = await host.share()
+  assert.equal((await guest(old)).status, 400)
+  assert.equal((await guest(current)).status, 200)
+  await host.share('end')
+  assert.equal((await guest(current, { dish_id: 'D0005' })).status, 400)
+  const final = await host.share()
+  await host('add_to_cart', { action: 'replace', dish_id: 'D0005' })
+  assert.equal((await guest(final)).status, 400)
+  assert.equal((await host('view_cart')).total, 286)
+})
 
 test('combined cart changes validate every line before replacing a cart', async (t) => {
   const invoke = await user(t, { allergens: ['tree nuts'], budget: 650 })

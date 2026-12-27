@@ -4,6 +4,10 @@
 
 Use `https://twiggy-rho.vercel.app` as the base URL for the token instructions below. Production uses LangGraph and Neon. The external model is optional.
 
+### Try a group order
+
+Pick a dish in Genie, open the cart, choose **Start group order** and copy the link. Open it in a private window to try the guest view. Anyone with the link can see shared dishes and add items from the same kitchen for 30 minutes. Guests should check their own allergies. The menu applies the host's restrictions. The host sees changes within a few seconds, can end sharing at any time and must review the updated cart before checkout.
+
 ### Try a conversation
 
 Genie understands common Roman-script Hinglish phrases. In Bengaluru, try “mujhe do dosas aur ek idli 1200 rupaye tak 40 minute mein chahiye”, then “cart se idli hata do” and “mera cart dikhao”. A standalone “haan” confirms the current preview. Orders above ₹2,000 need a second confirmation. Try “order kab aayega” for status. For restrictions, try “veg options dikhao, moongfali aur doodh nahi chahiye”. Some replies and controls remain in English. Check menu labels and save allergies in the profile.
@@ -83,7 +87,7 @@ The same actions accept JSON at POST /api/{tool_name}. POST /api/signup takes em
 
 ## Evaluation
 
-Run `npm test` for 79 automated checks. The 32 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, atomic multi-item changes, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
+Run `npm test` for 81 automated checks. The 34 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, atomic multi-item changes, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
 
 Run `npm run eval` with no running server required. The harness starts a temporary server and in-memory SQLite, creates a fresh profile per supplied intent, sends the original text through HTTP chat and the SDK MCP client, then independently checks cart contents and absence of checkout. It stops at the initial answer. Separate tests cover follow-up edits and placement.
 
@@ -113,7 +117,7 @@ Codex expanded the test suite, fixed combined exclusions and cart-limit retentio
 - M1–M3 deployed with persistent user state, filtered menus, typed MCP tools and simulated tracking.
 - M4 supports optional tool-calling recommendations, offline parsing, targeted edits, clarifications and preview approval. Try “order 2 dosas and one idli under ₹1200, no peanuts & dairy” in Bengaluru. Genie searches up to 100 results per dish, chooses a single kitchen and checks the whole cart before saving. New recommendations replace the cart. Start with “add” to keep existing items. Use up to ten named dishes with shared restrictions. Unfamiliar phrasing and per-person restrictions can be missed. Save dietary restrictions in the profile.
 - M5 checks profile constraints in commerce on every mutation and checkout. Only listed seed allergens are known. Cross-contact and unlisted ingredients are unknown.
-- M6 includes all 40 prompts. Streaming replies, expandable tool calls, last single-order reuse and SSE status updates are available. Voice input and opt-in spoken replies use browser speech APIs where available (en-IN). Tap the microphone, review the transcript, then tap Send. Tap the speaker to read the latest reply and future replies, or tap again to mute. The browser may process speech remotely. Checkout previews omit the delivery address from audio. Six automated tests use simulated speech APIs. Device support and recognition quality vary. No group orders.
+- M6 includes all 40 prompts. Streaming replies, expandable tool calls, last single-order reuse and SSE status updates are available. Voice input and opt-in spoken replies use browser speech APIs where available (en-IN). Tap the microphone, review the transcript, then tap Send. Tap the speaker to read the latest reply and future replies, or tap again to mute. The browser may process speech remotely. Checkout previews omit the delivery address from audio. Six automated tests use simulated speech APIs. Device support and recognition quality vary. Shared links support guest additions and host-only checkout.
 - The simulator advances every 15 seconds independent of displayed ETA. There are no payments, taxes, delivery fees or real deliveries.
 
 ## Deployment

@@ -48,8 +48,10 @@ function bubble(text, cls = '') {
   bottom()
   return b
 }
-async function refresh() {
-  me = await api('me')
+async function refresh(next) {
+  const data = next ?? (await api('me'))
+  if (me && data.revision < me.revision) return
+  me = data
   const { profile: p, cart: c } = me
   $('cityName').textContent = p.city
   $('accountName').textContent = sessionStorage.member ? 'Account' : 'Sign in'
@@ -76,7 +78,7 @@ async function refresh() {
   )
   if (!count) {
     basket.innerHTML =
-      '<div class="empty"><svg viewBox="0 0 90 85" fill="none" stroke="#453d32" stroke-width="2.6" stroke-linejoin="round"><circle cx="45" cy="43" r="40" fill="#fff2df" stroke="none"/><path fill="#ffd58c" d="M24 31h42l5 39H19z"/><path d="M35 38V25a10 10 0 0120 0v13M37 50v3m16-3v3m-12 5q4 4 8 0"/></svg><b>Your cart is empty</b><p>Meals you pick with Genie<br>will appear here.</p></div>'
+      '<div class="empty"><svg viewBox="0 0 90 85" fill="none" stroke="#453d32" stroke-width="2.6" stroke-linejoin="round"><circle cx="45" cy="43" r="40" fill="#fff2df" stroke="none"/><path fill="#ffd58c" d="M24 31h42l5 39H19z"/><path d="M35 38V25a10 10 0 0120 0v13M37 50v3m16-3v3m-12 5q4 4 8 0"/></svg><b>Your cart is empty</b><p>Pick a dish to start a solo<br>or group order.</p></div>'
     return
   }
   el(basket, 'strong', c.restaurant)
@@ -107,7 +109,85 @@ async function refresh() {
   el(basket, 'button', 'Review order →', 'primary').onclick = () =>
     chat('Preview order')
   el(basket, 'button', 'Clear cart').onclick = () => chat('Clear cart')
+  const group = el(basket, 'div', '', 'invite')
+  const active = me.groupExpires
+  el(group, 'strong', active ? 'Group order open' : 'Ordering together?')
+  el(
+    group,
+    'p',
+    active
+      ? 'Anyone with the link can view and add dishes until ' +
+          new Date(active).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          }) +
+          '. Only you can check out.'
+      : 'Create a 30-minute link so friends can view this cart and add dishes from this kitchen.',
+  )
+  const note = el(group, 'small', '')
+  note.setAttribute('role', 'status')
+  if (active && sessionStorage.inviteExpiry === String(active)) {
+    const link = el(group, 'input', '')
+    link.readOnly = true
+    link.setAttribute('aria-label', 'Group invite link')
+    link.value = location.origin + '/group.html#' + sessionStorage.invite
+    link.onclick = () => link.select()
+    el(group, 'button', 'Copy link').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(link.value)
+        note.textContent = 'Link copied'
+      } catch {
+        link.select()
+        note.textContent = 'Select and copy this link.'
+      }
+    }
+  } else {
+    el(group, 'button', active ? 'Replace link' : 'Start group order').onclick =
+      () => changeGroup('start')
+  }
+  if (active)
+    el(group, 'button', 'End sharing').onclick = () => changeGroup('end')
+  async function changeGroup(action) {
+    if (busy) return
+    const buttons = group.querySelectorAll('button')
+    buttons.forEach((b) => (b.disabled = true))
+    try {
+      const result = await api('group', { action })
+      sessionStorage.invite = result.invite ?? ''
+      sessionStorage.inviteExpiry = result.expires ?? ''
+      await refresh()
+    } catch {
+      buttons.forEach((b) => (b.disabled = false))
+      note.textContent = 'Could not update sharing. Please retry.'
+    }
+  }
 }
+setInterval(async () => {
+  if (!me?.groupExpires || busy || document.hidden) return
+  const before = me
+  try {
+    const next = await api('me')
+    if (
+      busy ||
+      before !== me ||
+      (next.revision === me.revision && next.groupExpires === me.groupExpires)
+    )
+      return
+    if (JSON.stringify(next.cart.items) !== JSON.stringify(me.cart.items)) {
+      confirmation = null
+      $('messages')
+        .querySelectorAll('button')
+        .forEach((b) => (b.disabled = true))
+      voice.stop()
+      bubble(
+        'Group cart updated. Review the new total of ₹' +
+          next.cart.total +
+          ' before confirming.',
+      )
+    }
+    await refresh(next)
+  } catch {}
+}, 5000)
 async function stream(response, fn) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let rest = ''

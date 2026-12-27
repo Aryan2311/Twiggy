@@ -459,6 +459,65 @@ article {
   display: block;
   margin-bottom: 14px;
 }
+.invite {
+  margin-top: 16px;
+  padding: 16px;
+  background: #fff4e9;
+  border-radius: 16px;
+}
+.invite p,
+.invite small {
+  display: block;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.invite input {
+  width: 100%;
+  border: 1px solid var(--edge);
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.invite button {
+  color: #af3516;
+  background: white;
+  margin: 6px 4px 0 0;
+  font-size: 13px;
+}
+.group-page {
+  max-width: 680px;
+  margin: auto;
+  padding: 24px 16px 60px;
+}
+.group-page h1 {
+  font-size: 26px;
+  margin: 10px 0;
+}
+.group-page article {
+  padding: 20px;
+}
+.group-page .row {
+  padding: 12px 0;
+  align-items: center;
+  border-bottom: 1px solid var(--edge);
+}
+.group-page small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.group-page button {
+  flex-shrink: 0;
+}
+.group-page #notice {
+  position: sticky;
+  top: 8px;
+  background: #fff0dd;
+  border-radius: 12px;
+  padding: 12px;
+  color: #823414;
+  font-weight: 700;
+}
 #basket .row span {
   font-weight: 700;
   color: var(--ink);
@@ -482,7 +541,7 @@ hr {
 #basket .primary {
   padding: 12px;
 }
-#basket > button:last-child {
+#basket > button:not(.primary) {
   font-size: 13px;
   margin-top: 4px;
   width: 100%;

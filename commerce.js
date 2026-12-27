@@ -366,6 +366,7 @@ export function run(s, name, input, now = Date.now()) {
       } else lines[i].quantity = a.action === 'set' ? q : lines[i].quantity + q
     }
     const result = summary(lines, f)
+    if (reset || !lines.length) delete s.group
     Object.assign(s, { lines, constraints: f, pending: null, offer: null })
     return result
   }
@@ -398,6 +399,7 @@ export function run(s, name, input, now = Date.now()) {
     if (t.requires_second_confirmation) return { second_preview: issue(true) }
     const o = { ...c, order_id: randomUUID(), placed_at: now, status: 'PLACED' }
     s.orders.unshift(o)
+    delete s.group
     Object.assign(s, { lines: [], pending: null, offer: null, constraints: {} })
     return { order: o }
   }

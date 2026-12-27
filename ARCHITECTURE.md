@@ -46,6 +46,12 @@ PostgreSQL twiggy_users rows contain a UUID, optional unique email, salted scryp
 4. A preview stores a random ID, exact lines, total and five-minute deadline inside the user's state. Changes clear it. Checkout revalidates the snapshot under SELECT FOR UPDATE on that user’s row in PostgreSQL or BEGIN IMMEDIATE in SQLite. Above ₹2,000 the first approval rotates the ID without creating an order. Final placement creates the order and clears the cart and confirmation in one commit. A replay, stale ID or another user cannot use it. The server enforces sequencing. External clients must collect human consent, since possession of an ID alone cannot prove it.
 5. The simulator derives PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED from elapsed time. Cancellation persists before the 30-second preparation boundary. SSE polls active orders every two seconds and idle sessions every twelve. The browser reconnects after bounded streams close.
 
+## Shared cart
+
+The host creates a 30-minute invitation through authenticated `POST /api/group`. The link keeps the user ID and random 256-bit secret in the URL fragment. The host tab keeps a copy in session storage. The database stores only the secret digest and expiry alongside the host's cart. Anyone with the link can read the shared items and add dishes through `POST /api/group/guest`. The guest page sends the invitation in a JSON body. It receives a limited menu and cart summary without the delivery address, account, approval or order history.
+
+Guest writes recheck the invitation inside the host's transaction and use the same commerce validation as `add_to_cart`. Successful additions invalidate pending approvals and advance the revision. Host and guest pages poll while visible. Replacing or emptying the cart, changing profile, ending sharing or placing the order invalidates the link. Guests have no individual identity, so only the host removes items and checks out.
+
 ## Trade-offs
 
 A single process hosts HTTP, MCP and Genie. External clients authenticate over Streamable HTTP. Genie connects an official SDK client to the same server factory through linked in-memory transports, using the authenticated chat identity. This removes a localhost port dependency. Read operations skip writes. Each mutation increments the user state revision inside a database transaction. Genie checks that revision before each write, so a slow recommendation cannot overwrite a concurrent edit from another MCP client.
