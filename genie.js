@@ -1,5 +1,5 @@
 import { Annotation, StateGraph, START, END } from '@langchain/langgraph'
-import { planner } from './planner.js'
+import { planner, ProviderUnavailable } from './planner.js'
 const ask = (text) => ({ kind: 'clarify', text })
 const unavailable = () =>
   refuse(
@@ -291,7 +291,9 @@ async function interpret(raw, s, call, confirmation) {
     /\b(options|choices|recommendations|suggestions|show me|recommend for me)\b/.test(
       t,
     )
-  let model, plan
+  let model,
+    plan,
+    offline = false
   if (!editing && !adding && !list) {
     try {
       model = planner(raw)
@@ -327,8 +329,12 @@ async function interpret(raw, s, call, confirmation) {
           ...new Set([...exclusions, ...(exclude_allergens || [])]),
         ]
       }
-    } catch {
-      return unavailable()
+    } catch (e) {
+      if (!(e instanceof ProviderUnavailable)) return unavailable()
+      if (!query && !budget && !eta && !/spicy|mild|vegetarian|jain/.test(t))
+        return unavailable()
+      model = null
+      offline = true
     }
   }
   if (
@@ -360,15 +366,16 @@ async function interpret(raw, s, call, confirmation) {
     model,
     plan,
     list,
+    offline,
     counts: favourites(s.orders),
   }
 }
 
 async function choose(
-  { editing, adding, old, model, plan, q, f, list, counts },
+  { editing, adding, old, model, plan, q, f, list, counts, offline },
   dishes,
 ) {
-  if (list && dishes.length) {
+  if ((list || offline) && dishes.length) {
     const ranked = [...dishes].sort(
       (a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0),
     )
@@ -401,6 +408,9 @@ async function choose(
     return {
       kind: 'options',
       text:
+        (offline
+          ? 'The AI service is busy. Here are menu matches using your filters.\n'
+          : '') +
         lines.join('\n') +
         '\nChoose a number to preview. Your cart is unchanged.',
       offer: {
@@ -421,7 +431,9 @@ async function choose(
       if (selected.question) return ask(selected.question)
       d = dishes.find((item) => item.id === selected.input.dish_id)
       if (!d) return unavailable()
-    } catch {
+    } catch (e) {
+      if (e instanceof ProviderUnavailable)
+        return choose({ offline: true, q, f, counts }, dishes)
       return unavailable()
     }
   }

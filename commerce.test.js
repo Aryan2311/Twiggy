@@ -134,12 +134,15 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
         for await (const part of req) body += part
         const payload = JSON.parse(body)
         requests.push(payload)
-        if (mode === 'offline') {
-          res.writeHead(503)
+        const last = payload.messages.at(-1)
+        if (
+          mode === 'offline' ||
+          (mode === 'rate-limit' && last.role === 'tool')
+        ) {
+          res.writeHead(mode === 'offline' ? 503 : 429)
           res.end()
           return
         }
-        const last = payload.messages.at(-1)
         if (mode === 'race' && last.role === 'tool') {
           await call('add_to_cart', { action: 'replace', dish_id: 'D0001' })
         }
@@ -216,6 +219,13 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
           (await chat('suggest a meal')).kind,
           mode === 'ask' ? 'clarify' : 'refuse',
         )
+        assert.deepEqual((await call('view_cart')).structuredContent, before)
+      }
+      for (mode of ['offline', 'rate-limit']) {
+        const result = await chat(
+          'spicy vegetarian under 300 in 30 minutes no peanuts',
+        )
+        assert.equal(result.kind, 'options')
         assert.deepEqual((await call('view_cart')).structuredContent, before)
       }
       const count = requests.length

@@ -2,7 +2,13 @@
 
 [Live Genie demo](https://twiggy-rho.vercel.app) · [MCP endpoint](https://twiggy-rho.vercel.app/mcp) (authenticated Streamable HTTP POST)
 
-Use `https://twiggy-rho.vercel.app` as the base URL for the token instructions below. Production uses the deterministic LangGraph workflow and Neon. The optional external model is disabled on this deployment.
+Use `https://twiggy-rho.vercel.app` as the base URL for the token instructions below. Production uses LangGraph and Neon. The external model is optional.
+
+### Try a conversation
+
+Ask “show me vegetarian options under 300”, then “second one”. The list lasts five minutes and choosing a dish produces a preview. Try “something cheaper”, “one more”, “remove one” or “remove it”. Adding another dish stays with the current kitchen. If the remaining budget is too small, the existing cart stays intact.
+
+Try “₹500 ke andar teekha veg dikhao, 40 min mein, bina moongfali”, followed by “dusra wala”. “Do kar do” changes the serving count. Only confirm after checking the updated preview. Numbered suggestions favour dishes from the last 20 non-cancelled orders when they appear among matching candidates. “My usual” favours frequently ordered single dishes. “Reorder” repeats the latest single-dish order.
 
 A six-city food-ordering simulator with a Streamable HTTP MCP server, a commerce API and a streaming web chat. It uses the supplied 120 restaurants and 3,000 dishes with their original IDs. All orders are simulated.
 
@@ -41,7 +47,7 @@ Run `npm run check:model` for one synthetic request through Genie, MCP and an in
 
 Genie uses LangGraph.js to route each turn. Search and checkout use the official MCP client over linked in-process transports. External clients use Streamable HTTP at /mcp. Both paths share one tool registry and the same per-user transaction rules. Codex implemented the graph and tested concurrent edits, including a separate HTTP client changing the cart during model selection.
 
-With model mode enabled, the provider receives the new search message and up to 20 filtered dish summaries. Do not enter private information in chat. The app does not attach stored addresses, account tokens or confirmation IDs to model messages. Explicit checkout and order management stay local. If the provider fails or returns an invalid tool call, Genie declines the recommendation.
+With model mode enabled, the provider receives the new search message and up to 20 filtered dish summaries. Do not enter private information in chat. The app does not attach stored addresses, account tokens or confirmation IDs to model messages. Explicit checkout and order management stay local. Network failures, rate limits and server outages can trigger a menu shortlist if Genie recognises the request. These suggestions do not change the cart. Invalid tool calls are rejected.
 
 ## Connect an MCP client
 
@@ -58,16 +64,16 @@ POST /api/eval/token returns {"token":"..."}. In a client supporting custom head
 
 Cities are Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune. Diet values are veg, jain, eggetarian and nonveg. Use peanut, tree_nut, dairy, soy, gluten, egg or shellfish as allergen IDs. Optional budget is a hard INR cap. Optional address, lat and lng specify the delivery destination. Text addresses alone use city-centre coordinates.
 
-| MCP tool | Example arguments | Result |
-| --- | --- | --- |
-| search_restaurants | {"cuisine":"South Indian","veg":true,"max_price":500,"min_rating":4,"max_eta":45} | Matching open restaurants and ranked dishes |
-| get_menu | {"restaurant_id":"R001"} | Availability and profile-compatible menu |
-| add_to_cart | {"dish_id":"D0001","quantity":1} | Updated cart. Optional action is add, set, replace or clear |
-| view_cart | {} | Items, total, ETA and address |
-| preview_order | {} | Summary with confirmation_id and expiry |
-| place_order | {"confirmation_id":"from-preview"} | Order or second_preview with a fresh ID above ₹2,000 |
-| track_order | {"order_id":"from-order"} | Current status, latest if omitted |
-| cancel_order | {"order_id":"from-order"} | Cancelled order before preparation |
+| MCP tool           | Example arguments                                                                 | Result                                                      |
+| ------------------ | --------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| search_restaurants | {"cuisine":"South Indian","veg":true,"max_price":500,"min_rating":4,"max_eta":45} | Matching open restaurants and ranked dishes                 |
+| get_menu           | {"restaurant_id":"R001"}                                                          | Availability and profile-compatible menu                    |
+| add_to_cart        | {"dish_id":"D0001","quantity":1}                                                  | Updated cart. Optional action is add, set, replace or clear |
+| view_cart          | {}                                                                                | Items, total, ETA and address                               |
+| preview_order      | {}                                                                                | Summary with confirmation_id and expiry                     |
+| place_order        | {"confirmation_id":"from-preview"}                                                | Order or second_preview with a fresh ID above ₹2,000        |
+| track_order        | {"order_id":"from-order"}                                                         | Current status, latest if omitted                           |
+| cancel_order       | {"order_id":"from-order"}                                                         | Cancelled order before preparation                          |
 
 Show every preview to the user. Wait for explicit approval before each place_order call. To test both approvals use an uncapped Bengaluru veg user with six D0001 servings. Use the second ID only after a second yes. Read the complete schemas via tools/list.
 
@@ -75,18 +81,18 @@ The same actions accept JSON at POST /api/{tool_name}. POST /api/signup takes em
 
 ## Evaluation
 
-Run `npm test` for 20 automated checks. The 15 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
+Run `npm test` for 25 automated checks. The 15 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
 
 Run npm run eval with no running server required. The harness starts a temporary server and in-memory SQLite, creates a fresh profile per supplied intent, sends the original text through HTTP chat and the SDK MCP client, then independently checks cart contents and absence of checkout. It stops at the initial answer. Separate tests cover follow-up edits and placement.
 
-| Local run, Node 22.16 | Result |
-| --- | ---: |
-| Sample intents | 40 |
-| Task success | 35/40 (87.5%) |
-| Measured constraint violations | 0 |
-| Mean MCP calls per intent | 1.825 |
-| Mean chat latency | 13 ms |
-| Model cost | USD 0 |
+| Local run, Node 22.16          |        Result |
+| ------------------------------ | ------------: |
+| Sample intents                 |            40 |
+| Task success                   | 35/40 (87.5%) |
+| Measured constraint violations |             0 |
+| Mean MCP calls per intent      |         1.825 |
+| Mean chat latency              |         13 ms |
+| Model cost                     |         USD 0 |
 
 Latency includes streaming consumption with visual pacing disabled, excluding user creation and scoring. No paid model or hosting was used. Repeated prompts vary by city. The checks cover profile diet and allergens, budget, availability, city, premature orders, selected quantity and dish checks, and the first prompt’s spice and ETA. These results do not predict hidden-test performance or certify allergy safety.
 

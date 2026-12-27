@@ -1,4 +1,5 @@
 import { z } from 'zod'
+export class ProviderUnavailable extends Error {}
 import { tools } from './commerce.js'
 
 // Only expose a subset of the MCP schema. Quantity and total budget are
@@ -93,7 +94,11 @@ export function planner(raw, env = process.env) {
         tools: functions,
         tool_choice: 'required',
       }),
+    }).catch(() => {
+      throw new ProviderUnavailable()
     })
+    if (response.status === 429 || response.status >= 500)
+      throw new ProviderUnavailable()
     if (!response.ok) throw Error('Model unavailable')
     const results = (await response.json()).choices?.[0]?.message?.tool_calls
     if (!Array.isArray(results) || results.length !== 1)
