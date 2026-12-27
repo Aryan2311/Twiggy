@@ -61,16 +61,32 @@ With model mode enabled, the provider receives the new search message and up to 
 
 ## Connect an MCP client
 
-Issue a fresh 24-hour bearer token from PowerShell. Replace the base URL with the HTTPS deployment when available.
+The live Streamable HTTP endpoint is [Twiggy MCP](https://twiggy-rho.vercel.app/mcp). It requires a bearer header. Opening the URL without credentials returns HTTP 401.
 
-```powershell
-$base = 'http://127.0.0.1:3000'
-$body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
-$session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType application/json -Body $body
-npx.cmd --yes @modelcontextprotocol/inspector --cli "$base/mcp" --transport http --header "Authorization: Bearer $($session.token)" --method tools/list
+### Reproduce the external Inspector check
+
+Run from the repository root with npm and network access. The first run downloads Node 24.24.0 and MCP Inspector 2.21.0 into npm's cache. No model key is required.
+
+```sh
+npm run check:inspector
+npm run check:inspector -- https://twiggy-rho.vercel.app --simulate
 ```
 
-POST /api/eval/token returns {"token":"..."}. In a client supporting custom headers select Streamable HTTP at /mcp and attach Authorization with value Bearer followed by a space and the token. Keep tokens private. The Inspector CLI listed all eight tools locally. OAuth-only clients need a separate integration.
+The default run stops at preview. The second command explicitly places, tracks and cancels a simulated order on a new demo account. For local development, pass `http://127.0.0.1:3000` instead. The script uses Inspector's external `mcpdo` client, a temporary config and a unique connection. It disconnects, removes the config, logs out and checks that the revoked session receives 401.
+
+Verified against Vercel with Inspector 2.21.0. All eight tools advertised input and output schemas. The Bengaluru vegetarian search required spice level 4+, no listed peanuts, under ₹300 and at most 30 minutes. It returned Mysore Masala Dosa (Regular) at ₹272 and 18 minutes. A fabricated approval failed. A valid preview allowed simulated checkout, tracking and cancellation. The cart ended empty. This is a live Inspector result. Claude Desktop, ChatGPT and Gemini were not tested.
+
+### Connect manually
+
+Issue a fresh 24-hour bearer token from PowerShell. Use the local base URL above for a local server.
+
+```powershell
+$base = 'https://twiggy-rho.vercel.app'
+$body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+$session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType application/json -Body $body
+```
+
+POST /api/eval/token returns {"token":"..."}. In a client supporting custom headers select Streamable HTTP at /mcp and attach Authorization with value Bearer followed by a space and the token from `$session.token`. Keep tokens private. OAuth-only clients need a separate integration.
 
 Cities are Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune. Diet values are veg, jain, eggetarian and nonveg. Use peanut, tree_nut, dairy, soy, gluten, egg or shellfish as allergen IDs. Optional budget is a hard INR cap. Optional address, lat and lng specify the delivery destination. Text addresses alone use city-centre coordinates.
 
