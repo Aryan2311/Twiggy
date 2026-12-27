@@ -22,7 +22,9 @@ export function registerGuestAccess(app, { get, mutate }) {
       if (!valid(s)) throw Error('Closed')
       const cart = run(s, 'view_cart', {})
       const { restaurant_id } = cart.items[0]
-      const { dish_query, ...filters } = s.constraints || {}
+      const filters = { ...s.constraints }
+      // Guests can browse the kitchen beyond the host's initial dish search.
+      delete filters.dish_query
       const { dishes } = run(s, 'get_menu', { ...filters, restaurant_id })
       const remaining =
         Math.min(s.profile.budget ?? Infinity, filters.max_price ?? Infinity) -

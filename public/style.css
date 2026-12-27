@@ -419,6 +419,12 @@ article {
   color: #6a5b53;
   background: #f6f3ee;
 }
+#groupSync,
+#orderSync {
+  color: #883716;
+  padding: 8px 16px;
+  font-size: 13px;
+}
 #basket,
 #prefs,
 #tracking {

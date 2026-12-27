@@ -1,0 +1,4 @@
+.vercel/
+coverage/
+twiggy_genie_v1/
+package-lock.json

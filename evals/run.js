@@ -59,19 +59,18 @@ try {
   for (const { id, profile, text, expect: e } of cases) {
     if (live && id !== cases[0].id)
       await new Promise((resolve) => setTimeout(resolve, 14000))
-    let token
-    const post = (path, b) =>
+    const post = (path, b, bearer) =>
       fetch(base + path, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + token,
+          ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}),
         },
         body: JSON.stringify(b),
       })
-    token = (await (await post('eval/token', profile)).json()).token
+    const { token } = await (await post('eval/token', profile)).json()
     const start = performance.now()
-    const events = (await (await post('chat', { text })).text())
+    const events = (await (await post('chat', { text }, token)).text())
       .trim()
       .split('\n')
       .map((x) => JSON.parse(x))

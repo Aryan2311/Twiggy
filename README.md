@@ -24,23 +24,23 @@ Try “₹500 ke andar teekha veg dikhao, 40 min mein, bina moongfali”, follow
 
 ## Project structure
 
-| Path | Contents |
-| --- | --- |
-| [server.js](server.js) | Express entry point, middleware order and route registration |
-| [src/agent](src/agent) | LangGraph workflow, English and Hinglish parsing, search planning and recommendations |
-| [src/commerce](src/commerce) | Shared schemas, catalogue, constraints, cart and order lifecycle |
-| [src/mcp](src/mcp) | MCP tool registration and Streamable HTTP transport |
-| [src/routes](src/routes) | Authentication, profiles, chat, tracking and shared carts |
-| [src/storage](src/storage) | SQLite and PostgreSQL transactions |
-| [public](public) | Browser interface, voice controls and shared meal windows |
-| [tests](tests) | Unit and integration suites |
-| [evals](evals) | Intent runner and independent availability audit |
-| [scripts](scripts) | Deployment, database, provider and Inspector checks |
-| [twiggy_genie_v1](twiggy_genie_v1) | Original competition dataset |
+| Path                               | Contents                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------- |
+| [server.js](server.js)             | Express entry point, middleware order and route registration                          |
+| [src/agent](src/agent)             | LangGraph workflow, English and Hinglish parsing, search planning and recommendations |
+| [src/commerce](src/commerce)       | Shared schemas, catalogue, constraints, cart and order lifecycle                      |
+| [src/mcp](src/mcp)                 | MCP tool registration and Streamable HTTP transport                                   |
+| [src/routes](src/routes)           | Authentication, profiles, chat, tracking and shared carts                             |
+| [src/storage](src/storage)         | SQLite and PostgreSQL transactions                                                    |
+| [public](public)                   | Browser interface, voice controls and shared meal windows                             |
+| [tests](tests)                     | Unit and integration suites                                                           |
+| [evals](evals)                     | Intent runner and independent availability audit                                      |
+| [scripts](scripts)                 | Deployment, database, provider and Inspector checks                                   |
+| [twiggy_genie_v1](twiggy_genie_v1) | Original competition dataset                                                          |
 
 ## Run locally
 
-Use Node 22.16+ or 24 and npm. Node 22 may print an experimental SQLite warning. Run from this directory.
+Use Node 24 and npm for development and CI. The app can run on Node 22.16, but some lint dependencies require 22.18 or later. Node 22 may print an experimental SQLite warning. Run from this directory.
 
 ```sh
 npm ci
@@ -52,6 +52,12 @@ npm start
 Open http://127.0.0.1:3000. Defaults work without keys. Copy [.env.example](.env.example) to .env to override PORT or DB_PATH.
 
 **Test logins** — Open the live demo in a private window for a fresh Bengaluru vegetarian guest. No password is needed. For a returning user choose Sign in → Create an account, enter a unique test email and password of at least eight characters, then sign out and sign back in. Guest carts do not transfer. Use fictional addresses. Profile edits clear your cart.
+
+## Code quality
+
+Run `npm run check` to lint, check formatting, run the test suite and evaluate the 40 offline prompts. Use `npm run format` to apply Prettier. The supplied dataset is excluded from automatic formatting.
+
+[GitHub Actions](.github/workflows/ci.yml) runs these checks and `npm run test:pg` on pushes and pull requests. The workflow uses temporary databases and requires no production credentials. The offline evaluation enforces the thresholds in [the runner](evals/run.js), including the supplementary availability checks.
 
 ## PostgreSQL and Neon
 
@@ -144,10 +150,10 @@ Failures 5, 15, 20, 29 and 34 remain in the denominator. Ten paneer biryanis can
 
 The original score stays at 35/40. The same run also checks the ten supplied requests for paneer biryani, chicken biryani or dessert that expect an order preview. [The audit](evals/availability.js) searches the seed files independently of Genie, using city, open status, requested dish or cuisine, quantity, diet, listed allergens and price limits. It reports these cases separately.
 
-| Catalogue result | Check | Passed | Intent IDs |
-| --- | --- | ---: | --- |
-| Eligible dish available | Preview and cart match on eligible dish ID, quantity and total, with no checkout | 5/5 | 8, 13, 22, 27, 36 |
-| No eligible dish | Explicit refusal with a message, empty cart, no preview or attempted cart addition or checkout | 5/5 | 5, 15, 20, 29, 34 |
+| Catalogue result        | Check                                                                                          | Passed | Intent IDs        |
+| ----------------------- | ---------------------------------------------------------------------------------------------- | -----: | ----------------- |
+| Eligible dish available | Preview and cart match on eligible dish ID, quantity and total, with no checkout               |    5/5 | 8, 13, 22, 27, 36 |
+| No eligible dish        | Explicit refusal with a message, empty cart, no preview or attempted cart addition or checkout |    5/5 | 5, 15, 20, 29, 34 |
 
 An audit failure sets a nonzero exit status. The check does not grade the quality of the suggested alternatives. Other prompts remain outside this audit.
 

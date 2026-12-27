@@ -41,7 +41,7 @@ for (const name of Object.keys(tools))
     res.json(await execute(req.uid, name, req.body ?? {})),
   )
 
-app.use((err, req, res, next) =>
+app.use((err, req, res, _next) =>
   res.status(400).json({
     error:
       err instanceof z.ZodError

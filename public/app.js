@@ -168,6 +168,7 @@ setInterval(async () => {
   const before = me
   try {
     const next = await api('me')
+    $('groupSync').hidden = true
     if (
       busy ||
       before !== me ||
@@ -187,7 +188,9 @@ setInterval(async () => {
       )
     }
     await refresh(next)
-  } catch {}
+  } catch {
+    $('groupSync').hidden = !me?.groupExpires
+  }
 }, 5000)
 async function stream(response, fn) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -253,6 +256,7 @@ let previousStatus
 async function listen() {
   try {
     await stream(await api('events'), (o) => {
+      $('orderSync').hidden = true
       if (o) {
         const panel = $('tracking')
         panel.hidden = false
@@ -285,7 +289,10 @@ async function listen() {
             chat('Cancel order')
       }
     })
-  } catch {}
+  } catch {
+    $('orderSync').hidden =
+      !previousStatus || ['DELIVERED', 'CANCELLED'].includes(previousStatus)
+  }
   setTimeout(listen, 5000)
 }
 async function chat(text) {
