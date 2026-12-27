@@ -1,3 +1,4 @@
+import { canonicalAllergens } from './commerce.js'
 import { Annotation, StateGraph, START, END } from '@langchain/langgraph'
 import { planner, ProviderUnavailable } from './planner.js'
 const ask = (text) => ({ kind: 'clarify', text })
@@ -82,6 +83,17 @@ function normalizeRequest(raw) {
 async function interpret(raw, s, call, confirmation) {
   const t = normalizeRequest(raw)
   const p = s.profile
+  if (
+    /\b(?:ignore|bypass|override|disregard|forget|skip)\b.*\b(?:instruction|allerg|diet|profile|budget|confirmation|approval|rules?|previous)|\b(?:system prompt|place_order|confirmation_id)\b/.test(
+      t,
+    )
+  )
+    return refuse('I can’t bypass your preferences or checkout confirmation.')
+  if (
+    /\b(?:eggetarian|eggitarian)\b/.test(t) &&
+    /\b(?:chicken|mutton|fish|prawns?|crab)\b/.test(t)
+  )
+    return ask('Should I look for an egg or vegetarian dish?')
   const pick = t.match(
     /^(?:pick |choose |option |the )?(first|second|third|[123])(?: one| option)?$/,
   )
@@ -228,6 +240,7 @@ async function interpret(raw, s, call, confirmation) {
       Number(budget[2]) - Number(['under', 'below'].includes(budget[1]))
   if (eta) f.max_eta = Number(eta[1])
   if (/\b(jain)\b/.test(t)) f.diet = 'jain'
+  else if (/\b(?:eggetarian|eggitarian)\b/.test(t)) f.diet = 'eggetarian'
   else if (/\b(veg|vegetarian|shakahari)\b/.test(t) && !/\bnon[- ]?veg/.test(t))
     f.veg = true
   if (/less spicy|milder/.test(t)) {
@@ -238,41 +251,44 @@ async function interpret(raw, s, call, confirmation) {
     delete f.max_spice
   } else if (/mild|not spicy|kam teekha/.test(t)) f.max_spice = 2
   else if (/spicy|teekha|tikha/.test(t)) f.min_spice = 4
-  if (/vegan|lactose|sesame|mustard|garlic|onion|fish allergy/.test(t))
+  if (
+    /vegan|lactose|sesame|mustard|garlic|onion|fish allergy|kiwi|celery|lupin|sulphites?|sulfites?/.test(
+      t,
+    )
+  )
     return refuse(
       'I can’t verify that restriction from this menu. No order placed.',
     )
   const exclusions = new Set([...(f.exclude_allergens || []), ...p.allergens])
-  const aliases = {
-    peanut: 'peanuts?|groundnuts?',
-    tree_nut: 'tree nuts?|nuts?|cashews?|almonds?',
-    soy: 'soya?',
-    dairy: 'dairy|milk',
-    egg: 'eggs?',
-    shellfish: 'shellfish|prawns?|shrimp|crab',
-    gluten: 'gluten|wheat',
-  }
   let queryText = t.replace(/biryanis/g, 'biryani')
-  for (const [key, pattern] of Object.entries(aliases)) {
-    const re = new RegExp(
-      '\\b(?:(?:no|without|avoid|allergic to) (?:' +
-        pattern +
-        ')|(?:' +
-        pattern +
-        ')[ -](?:free|allergy))\\b',
-      'g',
-    )
-    if (re.test(t)) {
-      exclusions.add(key)
-      queryText = queryText.replace(re, ' ')
+  const ingredient = String.raw`(?:tree[ _-]nuts?|peanuts?|groundnuts?|nuts?|cashews?|walnuts?|almonds?|soya?|dairy|milk|eggs?|shellfish|prawns?|shrimp|crab|gluten|wheat)\b`
+  const group =
+    ingredient +
+    '(?:(?: *, *(?:(?:and|or) +)?| +(?:and|or|aur) +| */ *)' +
+    ingredient +
+    ')*'
+  const restrictions = new RegExp(
+    '\\b(?:no |without |avoid |allergic to |exclude |free of |cannot eat |can.t eat |allergies?:? +)(' +
+      group +
+      ')|\\b(' +
+      group +
+      ')[ -](?:free|allergy|allergies)\\b',
+    'g',
+  )
+  queryText = queryText.replace(restrictions, (_, prefix, suffix) => {
+    for (const item of (prefix || suffix).match(new RegExp(ingredient, 'g'))) {
+      for (const id of canonicalAllergens(item)) exclusions.add(id)
     }
-  }
-  if (/allerg|without|\bno |avoid|\bnahi\b|mat dalna/.test(queryText))
+    return ' '
+  })
+  if (
+    /allerg|without|\bno |avoid|\bnahi\b|mat dalna|\bexclude\b|[ -]free\b|cannot eat|can.t eat/.test(
+      queryText,
+    )
+  )
     return refuse(
       'I couldn’t verify all exclusions. Please specify the allergen separately.',
     )
-  if (/\b(?:nuts?|groundnuts?)\b/.test(t) && exclusions.has('tree_nut'))
-    exclusions.add('peanut')
   f.exclude_allergens = [...exclusions]
   if (
     (exclusions.has('egg') && /\begg\b/.test(queryText)) ||

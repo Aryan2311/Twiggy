@@ -26,11 +26,50 @@ const allergy = z.enum([
   'shellfish',
   'egg',
 ])
+const aliases = {
+  peanuts: 'peanut',
+  groundnut: 'peanut',
+  groundnuts: 'peanut',
+  moongfali: 'peanut',
+  tree_nuts: 'tree_nut',
+  almond: 'tree_nut',
+  almonds: 'tree_nut',
+  cashew: 'tree_nut',
+  cashews: 'tree_nut',
+  walnuts: 'tree_nut',
+  walnut: 'tree_nut',
+  milk: 'dairy',
+  doodh: 'dairy',
+  eggs: 'egg',
+  anda: 'egg',
+  soya: 'soy',
+  wheat: 'gluten',
+  shrimp: 'shellfish',
+  prawn: 'shellfish',
+  prawns: 'shellfish',
+  crab: 'shellfish',
+}
+export function canonicalAllergens(value) {
+  const key = value.trim().toLowerCase().replace(/[ -]+/g, '_')
+  if (key === 'nuts' || key === 'nut') return ['peanut', 'tree_nut']
+  const id = Object.hasOwn(aliases, key) ? aliases[key] : key
+  return allergy.safeParse(id).success ? [id] : []
+}
+const profileAllergens = z.array(str).transform((values, ctx) => {
+  const ids = new Set()
+  for (const value of values) {
+    const matches = canonicalAllergens(value)
+    if (!matches.length)
+      ctx.addIssue({ code: 'custom', message: 'Unsupported allergen' })
+    for (const id of matches) ids.add(id)
+  }
+  return [...ids]
+})
 export const profile = z
   .object({
     city: z.enum(Object.keys(cities)),
     diet,
-    allergens: allergy.array(),
+    allergens: profileAllergens,
     budget: money.optional(),
     address: str.trim().min(1).max(180).optional(),
     lat: num.min(-90).max(90).optional(),
@@ -171,6 +210,25 @@ function compatible(d, p) {
     !d.allergens.some((a) => p.allergens?.includes(a))
   )
 }
+function mergeConstraints(previous, next) {
+  const merged = { ...previous, ...next }
+  for (const key of ['max_price', 'max_eta', 'max_spice']) {
+    if (previous[key] != null)
+      merged[key] = Math.min(previous[key], next[key] ?? Infinity)
+  }
+  if (previous.min_spice != null)
+    merged.min_spice = Math.max(previous.min_spice, next.min_spice ?? 0)
+  if (previous.veg) merged.veg = true
+  const diets = ['jain', 'veg', 'eggetarian', 'nonveg']
+  merged.diet = diets.find((d) => d === previous.diet || d === next.diet)
+  merged.exclude_allergens = [
+    ...new Set([
+      ...(previous.exclude_allergens ?? []),
+      ...(next.exclude_allergens ?? []),
+    ]),
+  ]
+  return merged
+}
 function match(d, f) {
   return (
     compatible(d, { diet: f.diet, allergens: f.exclude_allergens }) &&
@@ -280,7 +338,10 @@ export function run(s, name, input, now = Date.now()) {
     const f =
       a.action === 'clear'
         ? {}
-        : (a.constraints ?? (reset ? {} : s.constraints || {}))
+        : mergeConstraints(
+            reset ? {} : s.constraints || {},
+            a.constraints ?? {},
+          )
     if (a.action !== 'clear') {
       check(menu.has(a.dish_id), 'Unknown dish.')
       const i = lines.findIndex((l) => l.id === a.dish_id)

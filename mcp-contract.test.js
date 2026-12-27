@@ -50,6 +50,20 @@ async function user(t, profile = {}) {
 }
 
 for (const [label, profile, dish_id] of [
+  ['plural peanut', { allergens: ['Peanuts'] }, 'D0010'],
+  ['groundnut alias', { allergens: ['groundnuts'] }, 'D0010'],
+  ['Hinglish peanut', { allergens: ['moongfali'] }, 'D0010'],
+  ['tree nut spelling', { allergens: ['tree nuts'] }, 'D0004'],
+  ['mixed nut request', { allergens: ['nuts'] }, 'D0010'],
+  ['cashew family', { allergens: ['cashews'] }, 'D0009'],
+  ['milk alias', { diet: 'nonveg', allergens: ['milk'] }, 'D0159'],
+  [
+    'several allergies',
+    { diet: 'nonveg', allergens: ['soy', 'EGGS', 'peanuts'] },
+    'D0159',
+  ],
+  ['meat for Jain', { diet: 'jain' }, 'D0002'],
+  ['egg for Jain', { diet: 'jain' }, 'D0159'],
   ['peanut', { allergens: ['peanut'] }, 'D0010'],
   ['tree nut', { allergens: ['tree_nut'] }, 'D0003'],
   ['gluten on a Jain dish', { diet: 'jain', allergens: ['gluten'] }, 'D0003'],
@@ -74,6 +88,33 @@ for (const [label, profile, dish_id] of [
   })
 }
 
+for (const [label, initial, override, dish_id] of [
+  ['empty override', { max_price: 400 }, {}, 'D0001'],
+  ['larger cap', { max_price: 400 }, { max_price: 999 }, 'D0001'],
+  ['veg flag', { veg: true }, { veg: false }, 'D0002'],
+  ['diet', { diet: 'veg' }, { diet: 'nonveg' }, 'D0002'],
+  [
+    'exclusions',
+    { exclude_allergens: ['peanut'] },
+    { exclude_allergens: ['soy'] },
+    'D0010',
+  ],
+]) {
+  test('MCP cart edits retain ' + label, async (t) => {
+    const call = await user(t, { diet: 'nonveg' })
+    const cart = await call('add_to_cart', {
+      dish_id: 'D0001',
+      constraints: initial,
+    })
+    await call('add_to_cart', { dish_id, constraints: override }, true)
+    assert.deepEqual(await call('view_cart'), cart)
+  })
+}
+test('a compatible Jain option is still orderable', async (t) => {
+  const call = await user(t, { diet: 'jain', allergens: ['dairy', 'peanuts'] })
+  const cart = await call('add_to_cart', { dish_id: 'D0005' })
+  assert.equal(cart.items[0].jain_friendly, true)
+})
 test('MCP preserves a valid cart after a cumulative budget violation', async (t) => {
   const call = await user(t, { budget: 343 })
   const first = await call('add_to_cart', { dish_id: 'D0001' })
