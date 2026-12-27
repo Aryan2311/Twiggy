@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { respond } from './genie.js'
 import { run } from './commerce.js'
+import { currentMeal, requestedMeal } from './public/meals.js'
 
 for (const key of ['LLM_MODEL', 'LLM_API_KEY', 'LLM_URL'])
   delete process.env[key]
@@ -16,6 +17,52 @@ function session() {
   const say = (text, id) => respond(text, structuredClone(state), call, id)
   return { say, state, call }
 }
+test('meal windows change on IST boundaries even on UTC hosts', () => {
+  for (const [time, label] of [
+    ['04:59', 'Late-night'],
+    ['05:00', 'Breakfast'],
+    ['10:59', 'Breakfast'],
+    ['11:00', 'Lunch'],
+    ['15:59', 'Lunch'],
+    ['16:00', 'Snack'],
+    ['18:59', 'Snack'],
+    ['19:00', 'Dinner'],
+    ['21:59', 'Dinner'],
+    ['22:00', 'Late-night'],
+    ['00:00', 'Late-night'],
+  ]) {
+    const now = new Date('2026-12-22T' + time + ':00+05:30')
+    assert.equal(currentMeal(now).label, label, time)
+    assert.equal(requestedMeal('show me lunch options', now).label, 'Lunch')
+  }
+})
+test('time-aware recommendations rank only eligible dishes and leave the cart untouched', async () => {
+  const { say, state } = session()
+  state.profile.allergens = ['tree_nut']
+  const reply = await say('What should I eat right now under 350, no peanuts?')
+  assert.equal(reply.kind, 'options')
+  assert(reply.choices.length)
+  for (const dish of reply.choices) {
+    assert(dish.price < 350)
+    assert.equal(dish.veg_type, 'veg')
+    assert(!dish.allergens.some((a) => ['tree_nut', 'peanut'].includes(a)))
+  }
+  assert.deepEqual(state.lines, [])
+  assert.equal(state.pending, undefined)
+})
+test('explicit meal windows rank matching dishes while named dishes take priority', async () => {
+  const { say } = session()
+  for (const time of ['breakfast', 'lunch', 'snack', 'dinner', 'late night']) {
+    const reply = await say('suggest ' + time + ' options')
+    const meal = requestedMeal(time)
+    assert.equal(reply.kind, 'options')
+    assert.match(reply.choices[0].name, meal.dishes)
+    assert(reply.choicePrompt.startsWith(meal.label))
+  }
+  const specific = await say('show me dosa options for dinner')
+  assert(specific.choices.every((d) => /dosa/i.test(d.name)))
+  assert.equal(specific.choicePrompt, undefined)
+})
 test('time ceilings do not become rupee limits', async () => {
   const { say } = session()
   const out = await say('show me options within 30 minutes')

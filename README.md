@@ -4,6 +4,10 @@
 
 Use `https://twiggy-rho.vercel.app` as the base URL for the token instructions below. Production uses LangGraph and Neon. The external model is optional.
 
+### Try meal suggestions
+
+Tap the time-based picks button beside **Try asking Genie**, or ask “What should I eat right now under ₹350, no peanuts?” Genie ranks dishes for breakfast from 5 am, lunch from 11 am, snacks from 4 pm, dinner from 7 pm and late-night meals from 10 pm to 5 am IST. Ask “show me breakfast options” to override the clock. Suggestions leave the cart untouched until you select a dish.
+
 ### Try a group order
 
 Pick a dish in Genie, open the cart, choose **Start group order** and copy the link. Open it in a private window to try the guest view. Anyone with the link can see shared dishes and add items from the same kitchen for 30 minutes. Guests should check their own allergies. The menu applies the host's restrictions. The host sees changes within a few seconds, can end sharing at any time and must review the updated cart before checkout.
@@ -87,7 +91,7 @@ The same actions accept JSON at POST /api/{tool_name}. POST /api/signup takes em
 
 ## Evaluation
 
-Run `npm test` for 81 automated checks. The 34 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, atomic multi-item changes, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
+Run `npm test` for 84 automated checks. The 34 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, atomic multi-item changes, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
 
 Run `npm run eval` with no running server required. The harness starts a temporary server and in-memory SQLite, creates a fresh profile per supplied intent, sends the original text through HTTP chat and the SDK MCP client, then independently checks cart contents and absence of checkout. It stops at the initial answer. Separate tests cover follow-up edits and placement.
 

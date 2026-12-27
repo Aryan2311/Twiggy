@@ -1,4 +1,5 @@
 import { canonicalAllergens } from './commerce.js'
+import { requestedMeal } from './public/meals.js'
 import { Annotation, StateGraph, START, END } from '@langchain/langgraph'
 import { planner, ProviderUnavailable } from './planner.js'
 const ask = (text) => ({ kind: 'clarify', text })
@@ -526,7 +527,18 @@ async function interpret(raw, s, call, confirmation) {
   let query = from?.[1] || words?.join(' ') || ''
   if (!from && /biryani|rice|paneer|chicken|egg|dosa|prawn|roll/.test(query))
     f.dish_query = query
+  const mealQuestion =
+    /\b(?:what should i eat|what can i eat|abhi kya khaun|abhi kya khau|kya khana chahiye)\b/.test(
+      t,
+    )
+  const mealTime =
+    mealQuestion ||
+    /\b(?:right now|abhi|breakfast|naashta|nashta|lunch|snacks?|tea time|dinner|late[- ]night)\b/.test(
+      t,
+    )
   const list =
+    mealQuestion ||
+    (/\b(?:suggest|recommend)\b/.test(t) && mealTime) ||
     /\b(options|choices|recommendations|suggestions|show me|recommend for me)\b/.test(
       t,
     )
@@ -626,6 +638,10 @@ async function interpret(raw, s, call, confirmation) {
     list,
     offline,
     counts: favourites(s.orders),
+    meal:
+      list && mealTime && !query && !editing && !adding
+        ? requestedMeal(t)
+        : null,
     defaultsAllowed,
   }
 }
@@ -641,14 +657,18 @@ async function choose(
     f,
     list,
     counts,
+    meal,
     offline,
     defaultsAllowed,
   },
   dishes,
 ) {
   if ((list || offline) && dishes.length) {
+    const fits = (d) => Boolean(meal?.dishes.test(d.name))
     const ranked = [...dishes].sort(
-      (a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0),
+      (a, b) =>
+        Number(fits(b)) - Number(fits(a)) ||
+        (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0),
     )
     const names = new Set()
     const selections = []
@@ -661,6 +681,8 @@ async function choose(
     }
     if (!selections.length)
       return refuse('No other matches within your limits.')
+    const intro =
+      meal && fits(selections[0]) ? meal.label + ' picks first. ' : ''
     const lines = selections.map(
       (item, i) =>
         i +
@@ -678,6 +700,9 @@ async function choose(
     )
     return {
       kind: 'options',
+      choicePrompt: intro
+        ? intro + 'Choose a dish to preview. Your cart is unchanged.'
+        : undefined,
       choices: selections.map(
         ({
           id,
@@ -706,6 +731,7 @@ async function choose(
         (offline
           ? 'The AI service is busy. Here are menu matches using your filters.\n'
           : '') +
+        (intro ? intro.trim() + '\n' : '') +
         lines.join('\n') +
         '\nChoose a number to preview. Your cart is unchanged.',
       offer: {

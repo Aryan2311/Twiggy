@@ -1,4 +1,5 @@
 import { setupVoice } from './voice.js'
+import { currentMeal } from './meals.js'
 const $ = (id) => document.getElementById(id)
 const dialog = document.querySelector('dialog')
 const labels = {
@@ -369,6 +370,13 @@ $('compose').onsubmit = (e) => {
   chat($('prompt').value)
 }
 for (const b of $('ideas').children) b.onclick = () => chat(b.dataset.query)
+function updateMeal() {
+  $('mealNow').textContent = currentMeal().label + ' picks →'
+}
+updateMeal()
+setInterval(updateMeal, 60000)
+document.addEventListener('visibilitychange', updateMeal)
+$('mealNow').onclick = () => chat('What should I eat right now?')
 $('reset').onclick = () => {
   voice.stop()
   if (!busy) {

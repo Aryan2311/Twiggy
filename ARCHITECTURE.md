@@ -46,6 +46,10 @@ PostgreSQL twiggy_users rows contain a UUID, optional unique email, salted scryp
 4. A preview stores a random ID, exact lines, total and five-minute deadline inside the user's state. Changes clear it. Checkout revalidates the snapshot under SELECT FOR UPDATE on that user’s row in PostgreSQL or BEGIN IMMEDIATE in SQLite. Above ₹2,000 the first approval rotates the ID without creating an order. Final placement creates the order and clears the cart and confirmation in one commit. A replay, stale ID or another user cannot use it. The server enforces sequencing. External clients must collect human consent, since possession of an ID alone cannot prove it.
 5. The simulator derives PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED from elapsed time. Cancellation persists before the 30-second preparation boundary. SSE polls active orders every two seconds and idle sessions every twelve. The browser reconnects after bounded streams close.
 
+## Time-based suggestions
+
+The browser and agent share the IST windows in `public/meals.js`. The browser refreshes its shortcut every minute. The server calculates meal time independently when handling the request. For time-based lists, it ranks up to 100 filtered MCP results by dish-name patterns for the requested meal, then past orders, then the original commerce ranking. The patterns are heuristics because the dataset lacks serving schedules. Named dishes and cuisines bypass time ranking. If no pattern matches, the eligible alternatives remain available without a meal label.
+
 ## Shared cart
 
 The host creates a 30-minute invitation through authenticated `POST /api/group`. The link keeps the user ID and random 256-bit secret in the URL fragment. The host tab keeps a copy in session storage. The database stores only the secret digest and expiry alongside the host's cart. Anyone with the link can read the shared items and add dishes through `POST /api/group/guest`. The guest page sends the invitation in a JSON body. It receives a limited menu and cart summary without the delivery address, account, approval or order history.

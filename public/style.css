@@ -252,10 +252,21 @@ p {
   object-fit: contain;
 }
 .try {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   font-weight: 800;
   font-size: 16px;
   letter-spacing: -0.4px;
   margin: clamp(17px, 3vh, 32px) 0 13px;
+}
+#mealNow {
+  color: #ac3412;
+  background: #fff2e8;
+  padding: 6px 10px;
+  font-size: 13px;
+  border-radius: 20px;
 }
 #ideas,
 .picks {
