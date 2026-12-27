@@ -233,6 +233,7 @@ app.post('/api/chat', async (req, res) => {
       preview: out.preview,
       order: out.order,
       choices: out.choices,
+      choicePrompt: out.choicePrompt,
       offline: out.offline,
     })
     for (const chunk of out.text.match(/\S+\s*/g) || []) {

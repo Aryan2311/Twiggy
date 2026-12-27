@@ -223,6 +223,7 @@ async function chat(text) {
     answer = '',
     preview,
     choices,
+    choicePrompt,
     offline
   try {
     const response = await api('chat', { text, confirmation_id: confirmation })
@@ -239,6 +240,7 @@ async function chat(text) {
       if (e.preview) preview = e.preview
       if (e.choices) {
         choices = e.choices
+        choicePrompt = e.choicePrompt
         offline = e.offline
       }
       if (e.text) {
@@ -246,7 +248,8 @@ async function chat(text) {
         b.textContent = choices
           ? offline
             ? 'The AI service is busy. Pick a menu match to preview.'
-            : 'Pick a meal to preview. Your cart hasn’t changed.'
+            : choicePrompt ||
+              'Pick a meal to preview. Your cart hasn’t changed.'
           : answer
       }
       bottom()

@@ -96,12 +96,67 @@ test('numbered choices require a separate preview and learn from order history',
     /Ordered before/,
   )
 })
+test('Hinglish combined order, targeted removal and tracking', async () => {
+  const { say, state } = session()
+  const pair = await say(
+    'mujhe do dosas aur ek idli 1200 rupaye tak 40 minute mein chahiye',
+  )
+  assert.equal(pair.kind, 'preview', pair.text)
+  assert.deepEqual(
+    pair.preview.items.map((i) => i.quantity),
+    [2, 1],
+  )
+  assert.equal(state.constraints.max_price, 1200)
+  assert.equal(state.constraints.max_eta, 40)
+  assert.match(pair.text, /haan/)
+  const edit = await say('cart se idli hata do')
+  assert.equal(edit.preview.items.length, 1)
+  assert.equal((await say('mera cart dikhao')).kind, 'preview')
+  const id = state.pending.confirmation_id
+  for (const reply of [
+    'haan?',
+    'haan, lekin bina doodh',
+    'haan order kar do please',
+    'haan chahiye',
+  ]) {
+    assert.equal((await say(reply, id)).kind, 'clarify')
+    assert.equal(state.orders.length, 0)
+  }
+  assert.equal((await say('haan ji, order kar do', id)).kind, 'placed')
+  assert.equal((await say('order kab aayega')).kind, 'status')
+})
+test('Hinglish second approval uses a fresh preview', async () => {
+  const { say, state, call } = session()
+  await call('add_to_cart', { dish_id: 'D0001', quantity: 7 })
+  const first = await say('cart dikhao')
+  assert.match(first.text, /Do baar/)
+  const next = await say('haan', first.preview.confirmation_id)
+  assert.equal(state.orders.length, 0)
+  assert.equal(
+    (await say('haan', first.preview.confirmation_id)).kind,
+    'clarify',
+  )
+  assert.equal((await say('haan', next.preview.confirmation_id)).kind, 'placed')
+})
+test('Hinglish unknown exclusions fail closed', async () => {
+  const { say, state } = session()
+  for (const text of [
+    'dosa til mat daalna',
+    'dosa pista ke bina',
+    'dosa pista aur doodh ke bina',
+    'dosa til se allergy hai',
+  ]) {
+    assert.equal((await say(text)).kind, 'refuse', text)
+    assert.deepEqual(state.lines, [])
+  }
+})
 test('Hinglish search, numbered choice and edits retain constraints', async () => {
   const { say, state } = session()
   const list = await say(
     '₹500 ke andar teekha veg dikhao, 40 min mein, bina moongfali',
   )
   assert.equal(list.kind, 'options')
+  assert.match(list.choicePrompt, /chuno/)
   state.offer = list.offer
   const choice = await say('dusra wala')
   assert.equal(choice.kind, 'preview')
@@ -123,6 +178,9 @@ for (const [request, ids] of [
   ['bina moongfali aur doodh', ['dairy', 'peanut']],
   ['no tree nuts, eggs, or milk', ['tree_nut', 'egg', 'dairy']],
   ['no almonds/soya', ['tree_nut', 'soy']],
+  ['moongfali aur doodh nahi chahiye', ['peanut', 'dairy']],
+  ['kaju aur badam se allergy hai', ['tree_nut']],
+  ['gehun mat daalna', ['gluten']],
   ['allergy: milk & eggs + soy', ['dairy', 'egg', 'soy']],
 ]) {
   test('chat preserves exclusions for ' + request, async () => {

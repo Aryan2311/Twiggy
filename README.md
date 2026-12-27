@@ -6,6 +6,8 @@ Use `https://twiggy-rho.vercel.app` as the base URL for the token instructions b
 
 ### Try a conversation
 
+Genie understands common Roman-script Hinglish phrases. In Bengaluru, try “mujhe do dosas aur ek idli 1200 rupaye tak 40 minute mein chahiye”, then “cart se idli hata do” and “mera cart dikhao”. A standalone “haan” confirms the current preview. Orders above ₹2,000 need a second confirmation. Try “order kab aayega” for status. For restrictions, try “veg options dikhao, moongfali aur doodh nahi chahiye”. Some replies and controls remain in English. Check menu labels and save allergies in the profile.
+
 Ask “show me vegetarian options under 300”, then “second one”. The list lasts five minutes and choosing a dish produces a preview. Try “something cheaper”, “one more”, “remove one” or “remove it”. Adding another dish stays with the current kitchen. If the remaining budget is too small, the existing cart stays intact.
 
 Try “₹500 ke andar teekha veg dikhao, 40 min mein, bina moongfali”, followed by “dusra wala”. “Do kar do” changes the serving count. Only confirm after checking the updated preview. Numbered suggestions favour dishes from the last 20 non-cancelled orders when they appear among matching candidates. “My usual” favours frequently ordered single dishes. “Reorder” repeats the latest single-dish order.
@@ -81,7 +83,7 @@ The same actions accept JSON at POST /api/{tool_name}. POST /api/signup takes em
 
 ## Evaluation
 
-Run `npm test` for 67 automated checks. The 32 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, atomic multi-item changes, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
+Run `npm test` for 73 automated checks. The 32 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, atomic multi-item changes, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
 
 Run `npm run eval` with no running server required. The harness starts a temporary server and in-memory SQLite, creates a fresh profile per supplied intent, sends the original text through HTTP chat and the SDK MCP client, then independently checks cart contents and absence of checkout. It stops at the initial answer. Separate tests cover follow-up edits and placement.
 
