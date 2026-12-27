@@ -37,11 +37,47 @@ function favourites(orders) {
   return counts
 }
 
-async function interpret(raw, s, call, confirmation) {
-  const t = raw
+function normalizeRequest(raw) {
+  return raw
     .toLowerCase()
     .trim()
     .replace(/[.!?]+$/, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^haan(?: ji)?(?: order (?:kar do|kardo))?$/, 'haan')
+    .replace(
+      /^(?:isko |isse )?(ek|do|teen|chaar|\d+) (?:kar do|kardo)$/,
+      (_, n) => 'make it ' + ({ ek: 1, do: 2, teen: 3, chaar: 4 }[n] || n),
+    )
+    .replace(/^(?:ek aur|aur ek)(?: de do)?$/, 'one more')
+    .replace(/^(?:pehla|pehli)(?: wala| wali)?$/, 'first')
+    .replace(/^(?:dusra|doosra|dusri)(?: wala| wali)?$/, 'second')
+    .replace(/^(?:teesra|tisra)(?: wala)?$/, 'third')
+    .replace(/^(?:mera usual|wahi phir se|phir se)$/, 'my usual')
+    .replace(/^(?:cart khali karo|sab hata do)$/, 'clear cart')
+    .replace(/^(?:order kaha[n]? hai|mera order kaha[n]? hai)$/, 'track')
+    .replace(/^(?:kuch |thoda )?(?:aur )?sasta(?: dikhao)?$/, 'cheaper')
+    .replace(/^(?:kuch aur|aur dikhao)$/, 'something else')
+    .replace(/^(?:thoda )?kam (?:teekha|tikha|spicy)(?: karo)?$/, 'less spicy')
+    .replace(
+      /₹?(\d+)\s*(?:rupaye|rupees|rs\.?)?\s*(?:ke andar|se kam|tak)\b/g,
+      'under $1',
+    )
+    .replace(/\b(?:moongphali|moongfali|mungfali|mungphali)\b/g, 'peanut')
+    .replace(/\b(?:doodh|dudh)\b/g, 'dairy')
+    .replace(/\b(?:anda|ande)\b/g, 'egg')
+    .replace(/\b(?:bina|bagair)\b/g, 'without')
+    .replace(
+      /\b(peanuts?|dairy|egg|soy|gluten|nuts?|shellfish) (?:ke bina|nahi chahiye|nahi|mat dalna)\b/g,
+      'no $1',
+    )
+    .replace(/\b(?:teekhi|tikhi|teekha|tikha)\b/g, 'spicy')
+    .replace(/\bkam spicy\b/g, 'mild')
+    .replace(/\b(?:shakahari|shakahaari)\b/g, 'vegetarian')
+    .replace(/\b(?:dikhao|batao)\b/g, 'options')
+}
+
+async function interpret(raw, s, call, confirmation) {
+  const t = normalizeRequest(raw)
   const p = s.profile
   const pick = t.match(
     /^(?:pick |choose |option |the )?(first|second|third|[123])(?: one| option)?$/,
@@ -228,7 +264,7 @@ async function interpret(raw, s, call, confirmation) {
       queryText = queryText.replace(re, ' ')
     }
   }
-  if (/allerg|without|\bno |avoid/.test(queryText))
+  if (/allerg|without|\bno |avoid|\bnahi\b|mat dalna/.test(queryText))
     return refuse(
       'I couldn’t verify all exclusions. Please specify the allergen separately.',
     )

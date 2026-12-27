@@ -54,6 +54,24 @@ test('numbered choices require a separate preview and learn from order history',
     /Ordered before/,
   )
 })
+test('Hinglish search, numbered choice and edits retain constraints', async () => {
+  const { say, state } = session()
+  const list = await say(
+    '₹500 ke andar teekha veg dikhao, 40 min mein, bina moongfali',
+  )
+  assert.equal(list.kind, 'options')
+  state.offer = list.offer
+  const choice = await say('dusra wala')
+  assert.equal(choice.kind, 'preview')
+  assert(choice.preview.total < 500 && choice.preview.eta_minutes <= 40)
+  assert(choice.preview.items[0].spice_level >= 4)
+  assert.deepEqual(state.constraints.exclude_allergens, ['peanut'])
+  await say('cart khali karo')
+  await say('masala dosa chahiye')
+  assert.equal((await say('do kar do')).preview.items[0].quantity, 2)
+  assert.equal((await say('haan ji')).kind, 'clarify')
+  assert.equal(state.orders.length, 0)
+})
 test('cheaper compares against the previous order total', async () => {
   const { say, call } = session()
   await call('add_to_cart', { dish_id: 'D0001' })
