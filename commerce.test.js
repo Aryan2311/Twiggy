@@ -170,6 +170,10 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
           name = 'clarify'
           args = { topic: 'quantity' }
         }
+        if (mode === 'repeat-budget') {
+          name = 'clarify'
+          args = { topic: 'budget' }
+        }
         const fn = {
           id: 'call_1',
           type: 'function',
@@ -234,6 +238,10 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
         'placed',
       )
       assert.equal(requests.length, count)
+      mode = 'repeat-budget'
+      const priced = await chat('Get me a meal for less than INR 350')
+      assert.equal(priced.kind, 'preview')
+      assert(priced.preview.total < 350)
       mode = 'race'
       assert.equal((await chat('spicy vegetarian dinner')).kind, 'error')
       assert.equal(

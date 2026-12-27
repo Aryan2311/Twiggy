@@ -43,6 +43,8 @@ function normalizeRequest(raw) {
     .trim()
     .replace(/[.!?]+$/, '')
     .replace(/\s+/g, ' ')
+    .replace(/\bless than\s+/g, 'under ')
+    .replace(/\binr\s*(?=\d)/g, '₹')
     .replace(/^haan(?: ji)?(?: order (?:kar do|kardo))?$/, 'haan')
     .replace(
       /^(?:isko |isse )?(ek|do|teen|chaar|\d+) (?:kar do|kardo)$/,
@@ -299,7 +301,10 @@ async function interpret(raw, s, call, confirmation) {
       model = planner(raw)
       if (model) {
         plan = await model.search()
-        if (plan.question) return ask(plan.question)
+        if (plan.question && budget && plan.topic === 'budget') {
+          model = null
+          plan = { input: {} }
+        } else if (plan.question) return ask(plan.question)
         const {
           quantity,
           max_total,

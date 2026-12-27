@@ -111,8 +111,10 @@ export function planner(raw, env = process.env) {
     )
       throw Error('Unexpected function')
     const args = JSON.parse(fn.arguments)
-    if (fn.name === 'clarify')
-      return { question: questions[clarify.parse(args).topic] }
+    if (fn.name === 'clarify') {
+      const { topic } = clarify.parse(args)
+      return { topic, question: questions[topic] }
+    }
     const input = schema.parse(args)
     messages.push({
       role: 'assistant',
