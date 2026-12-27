@@ -245,6 +245,15 @@ test('HTTP auth, real MCP SDK discovery, cart isolation and multi-turn confirmat
       assert(priced.preview.total < 350)
       assert.equal((await chat('spicy vegetarian under ₹300')).kind, 'preview')
       assert.equal(requests.length, count + 1)
+      for (mode of ['ask', 'repeat-budget']) {
+        const meal = await chat('Jain food, gluten free')
+        assert.equal(meal.kind, 'preview')
+        const [item] = meal.preview.items
+        assert(item.jain_friendly && !item.allergens.includes('gluten'))
+        assert.equal(item.quantity, 1)
+      }
+      mode = 'ask'
+      assert.equal((await chat('Jain food for my office')).kind, 'clarify')
       mode = 'race'
       assert.equal((await chat('spicy vegetarian dinner')).kind, 'error')
       assert.equal(

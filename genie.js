@@ -328,12 +328,23 @@ async function interpret(raw, s, call, confirmation) {
     /^(?:(?:get|find|suggest|recommend) (?:me )?)?(?:a meal |something |food )?(?:under|below|within|max|up to|budget)\s*(?:₹|rs\.?)?\s*\d+(?: please)?$/.test(
       t,
     )
+  // A single meal can use the saved budget and one serving. Never infer
+  // missing restrictions, group sizes or an unresolved dish choice.
+  const defaultsAllowed =
+    Boolean(query || f.diet || f.veg || f.min_spice || f.max_spice) &&
+    !/\b(?:group|family|office|friends|party|people|guests|several|multiple|some of us|between us|share|each|per person)\b/.test(
+      t,
+    )
   if (!editing && !adding && !list && !budgetOnly) {
     try {
       model = planner(raw)
       if (model) {
         plan = await model.search()
-        if (plan.question && budget && plan.topic === 'budget') {
+        if (
+          plan.question &&
+          ((budget && plan.topic === 'budget') ||
+            (defaultsAllowed && ['budget', 'quantity'].includes(plan.topic)))
+        ) {
           model = null
           plan = { input: {} }
         } else if (plan.question) return ask(plan.question)
@@ -387,7 +398,7 @@ async function interpret(raw, s, call, confirmation) {
   const cap = Math.min(p.budget ?? Infinity, f.max_price ?? Infinity)
   const available = cap - (adding ? cart.total : 0)
   if (available < q) return refuse('That quantity exceeds your budget.')
-  const search = { ...f, query, limit: 20 }
+  const search = { ...f, query, limit: model ? 5 : 20 }
   if (adding) search.restaurant_id = current.restaurant_id
   if (Number.isFinite(available)) search.max_price = Math.floor(available / q)
 
@@ -405,11 +416,24 @@ async function interpret(raw, s, call, confirmation) {
     list,
     offline,
     counts: favourites(s.orders),
+    defaultsAllowed,
   }
 }
 
 async function choose(
-  { editing, adding, old, model, plan, q, f, list, counts, offline },
+  {
+    editing,
+    adding,
+    old,
+    model,
+    plan,
+    q,
+    f,
+    list,
+    counts,
+    offline,
+    defaultsAllowed,
+  },
   dishes,
 ) {
   if ((list || offline) && dishes.length) {
@@ -465,8 +489,13 @@ async function choose(
   if (model && d) {
     try {
       const selected = await model.select(plan.id, dishes)
-      if (selected.question) return ask(selected.question)
-      d = dishes.find((item) => item.id === selected.input.dish_id)
+      if (selected.question) {
+        if (
+          !defaultsAllowed ||
+          !['budget', 'quantity'].includes(selected.topic)
+        )
+          return ask(selected.question)
+      } else d = dishes.find((item) => item.id === selected.input.dish_id)
       if (!d) return unavailable()
     } catch (e) {
       if (e instanceof ProviderUnavailable)

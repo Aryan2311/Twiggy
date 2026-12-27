@@ -3,9 +3,45 @@ import dishes from './twiggy_genie_v1/dishes.json' with { type: 'json' }
 import restaurants from './twiggy_genie_v1/restaurants.json' with { type: 'json' }
 delete process.env.DATABASE_URL
 process.env.DB_PATH = ':memory:'
-// Keep the published baseline isolated from paid providers and developer secrets.
-for (const key of ['LLM_URL', 'LLM_MODEL', 'LLM_API_KEY'])
-  delete process.env[key]
+const live = process.argv.includes('--live')
+const cases = live
+  ? data.filter((x) => [1, 2, 3, 7, 8, 9].includes(x.id))
+  : data
+const usage = {
+  requests: 0,
+  failed: 0,
+  statuses: {},
+  inputTokens: 0,
+  outputTokens: 0,
+}
+if (live) {
+  if (!process.env.LLM_URL || !process.env.LLM_MODEL)
+    throw Error('Missing live model configuration')
+  // Instrument only this benchmark process. Never record prompts, headers or tokens.
+  const send = globalThis.fetch
+  globalThis.fetch = async (url, options) => {
+    if (String(url) !== process.env.LLM_URL) return send(url, options)
+    usage.requests++
+    try {
+      const response = await send(url, options)
+      usage.statuses[response.status] =
+        (usage.statuses[response.status] ?? 0) + 1
+      if (!response.ok) usage.failed++
+      else {
+        const body = await response.clone().json()
+        usage.inputTokens += body.usage?.prompt_tokens ?? 0
+        usage.outputTokens += body.usage?.completion_tokens ?? 0
+      }
+      return response
+    } catch (error) {
+      usage.failed++
+      throw error
+    }
+  }
+} else {
+  for (const key of ['LLM_URL', 'LLM_MODEL', 'LLM_API_KEY'])
+    delete process.env[key]
+}
 process.env.PORT = '0'
 const { server } = await import('./server.js')
 await new Promise((r) => server.on('listening', r))
@@ -15,7 +51,9 @@ let passed = 0,
   ms = 0,
   violations = 0
 try {
-  for (const { id, profile, text, expect: e } of data) {
+  for (const { id, profile, text, expect: e } of cases) {
+    if (live && id !== cases[0].id)
+      await new Promise((resolve) => setTimeout(resolve, 14000))
     let token
     const post = (path, b) =>
       fetch(base + path, {
@@ -82,13 +120,20 @@ try {
   }
   console.log({
     passed,
-    total: data.length,
+    total: cases.length,
     violations,
-    avgCalls: calls / data.length,
-    avgMs: Math.round(ms / data.length),
-    modelCostUSD: 0,
+    avgCalls: calls / cases.length,
+    avgMs: Math.round(ms / cases.length),
+    modelCostUSD: live ? 'See provider billing' : 0,
+    ...(live ? { model: process.env.LLM_MODEL, usage } : {}),
   })
-  if (violations || passed < 25) process.exitCode = 1
+  if (
+    violations ||
+    (live
+      ? passed < cases.length || usage.failed || !usage.requests
+      : passed < 25)
+  )
+    process.exitCode = 1
 } finally {
   server.close()
 }

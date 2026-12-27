@@ -47,7 +47,7 @@ Run `npm run check:model` for one synthetic request through Genie, MCP and an in
 
 Genie uses LangGraph.js to route each turn. Search and checkout use the official MCP client over linked in-process transports. External clients use Streamable HTTP at /mcp. Both paths share one tool registry and the same per-user transaction rules. Codex implemented the graph and tested concurrent edits, including a separate HTTP client changing the cart during model selection.
 
-With model mode enabled, the provider receives the new search message and up to 20 filtered dish summaries. Do not enter private information in chat. The app does not attach stored addresses, account tokens or confirmation IDs to model messages. Explicit checkout and order management stay local. Network failures, rate limits and server outages can trigger a menu shortlist if Genie recognises the request. These suggestions do not change the cart. Invalid tool calls are rejected.
+With model mode enabled, the provider receives the new search message and up to five filtered dish summaries. Do not enter private information in chat. The app does not attach stored addresses, account tokens or confirmation IDs to model messages. Explicit checkout and order management stay local. Network failures, rate limits and server outages can trigger a menu shortlist if Genie recognises the request. These suggestions do not change the cart. Invalid tool calls are rejected.
 
 ## Connect an MCP client
 
@@ -81,26 +81,34 @@ The same actions accept JSON at POST /api/{tool_name}. POST /api/signup takes em
 
 ## Evaluation
 
-Run `npm test` for 25 automated checks. The 15 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
+Run `npm test` for 61 automated checks. The 31 cases in `mcp-contract.test.js` use fresh evaluation tokens and the public Streamable HTTP interface with an isolated local server. They cover dietary restrictions, allergies, cumulative budgets, unavailable restaurants, injected descriptions, user isolation, stale approvals and concurrent checkout. These are project tests written with Codex. The competition's hidden tests are unavailable.
 
-Run npm run eval with no running server required. The harness starts a temporary server and in-memory SQLite, creates a fresh profile per supplied intent, sends the original text through HTTP chat and the SDK MCP client, then independently checks cart contents and absence of checkout. It stops at the initial answer. Separate tests cover follow-up edits and placement.
+Run `npm run eval` with no running server required. The harness starts a temporary server and in-memory SQLite, creates a fresh profile per supplied intent, sends the original text through HTTP chat and the SDK MCP client, then independently checks cart contents and absence of checkout. It stops at the initial answer. Separate tests cover follow-up edits and placement.
 
 | Local run, Node 22.16          |        Result |
 | ------------------------------ | ------------: |
 | Sample intents                 |            40 |
 | Task success                   | 35/40 (87.5%) |
 | Measured constraint violations |             0 |
-| Mean MCP calls per intent      |         1.825 |
-| Mean chat latency              |         13 ms |
+| Mean MCP calls per intent      |         1.775 |
+| Mean chat latency              |         21 ms |
 | Model cost                     |         USD 0 |
 
 Latency includes streaming consumption with visual pacing disabled, excluding user creation and scoring. No paid model or hosting was used. Repeated prompts vary by city. The checks cover profile diet and allergens, budget, availability, city, premature orders, selected quantity and dish checks, and the first prompt’s spice and ETA. These results do not predict hidden-test performance or certify allergy safety.
 
 Failures 5, 15, 20, 29 and 34 remain in the denominator. Ten paneer biryanis cannot fit the Pune profile’s ₹400 cap. Delhi and Pune lack biryani kitchens, while Mumbai and Hyderabad lack dessert kitchens in this seed. Genie declined or offered a different dish. An earlier run matched chicken in a dish and biryani in its restaurant name. Dish-specific matching now requires the dish itself to match. The injected R007 description is also covered by a direct menu test because the sample names a different restaurant.
 
+### Live provider sample
+
+Run `npm run eval:live` with the model configured. It sends six supplied cases (1, 2, 3, 7, 8 and 9) through a temporary local server using the real model where needed. Allow about 90 seconds. The 14-second gap between cases is excluded from latency. This optional run can incur provider charges. The script exits nonzero for any missed case or failed provider request.
+
+With Groq openai/gpt-oss-20b, the first run passed 4/6. The second passed 3/6 with two failed provider calls. After limiting candidates to five and pacing the run, 5/6 passed, with zero measured violations, 2 MCP calls per prompt and mean latency of 1,287 ms. All eight provider calls returned HTTP 200, using 5,268 input and 2,245 output tokens. Provider billing was not measured. The light Jain lunch request triggered an unnecessary ingredient question. This small sample includes deterministic guardrails and does not estimate success across all 40 prompts.
+
+Codex expanded the test suite, fixed combined exclusions and cart-limit retention, and added the live evaluation. The original 40-prompt scoring criteria remain unchanged.
+
 ## Feature status and limitations
 
-- M1–M3 implemented locally with persistent user state, filtered menus, typed MCP tools and simulated tracking.
+- M1–M3 deployed with persistent user state, filtered menus, typed MCP tools and simulated tracking.
 - M4 supports optional tool-calling recommendations, offline parsing, single-dish edits, clarifications and preview approval. New recommendations replace the cart. It can miss unfamiliar phrasing, compound exclusions and multiple dishes. Save dietary restrictions in the profile.
 - M5 checks profile constraints in commerce on every mutation and checkout. Only listed seed allergens are known. Cross-contact and unlisted ingredients are unknown.
 - M6 includes all 40 prompts. Streaming replies, expandable tool calls, last single-order reuse and SSE status updates are available. Voice dictation depends on browser support and has not been verified. No group orders or voice output.
@@ -110,7 +118,7 @@ Failures 5, 15, 20, 29 and 34 remain in the denominator. Ten paneer biryanis can
 
 Vercel uses the default Express export from server.js. The local listener runs only outside Vercel. The deployment targets Singapore near Neon. Set DATABASE_URL as a sensitive Production variable before the first build. Keep the optional model variables unset for offline mode or configure all three with a fresh key. Never upload .env. The static interface lives in public/.
 
-After deployment, run `npm run check:deploy -- https://your-production-host` from the repository. The check uses no browser cookies or protection bypass. It opens the app, checks health, creates a synthetic guest, lists the eight tools via Streamable HTTP, checks an allergen rejection and previews a cart. It signs out without placing an order.
+After deployment, run `npm run check:deploy -- https://your-production-host` from the repository. The check uses no browser cookies or protection bypass. It opens the app, checks health, creates a synthetic guest, lists the eight tools via Streamable HTTP, checks allergen aliases, diet, injected descriptions, budget and stale previews after clearing the cart. It signs out without placing an order.
 
 Use DATABASE_URL for hosted deployments. Preserve the Host header and enable streaming. For local Docker with SQLite, mount a writable persistent volume. A Dockerfile is included.
 

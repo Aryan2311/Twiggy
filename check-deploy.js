@@ -32,7 +32,7 @@ const auth = await request('/api/eval/token', {
   body: JSON.stringify({
     city: 'Bengaluru',
     diet: 'veg',
-    allergens: ['peanut'],
+    allergens: ['groundnuts', 'tree nuts'],
     budget: 500,
   }),
 })
@@ -59,6 +59,14 @@ try {
   ])
   const call = (name, args = {}) => client.callTool({ name, arguments: args })
   assert((await call('add_to_cart', { dish_id: 'D0010' })).isError)
+  assert((await call('add_to_cart', { dish_id: 'D0003' })).isError)
+  assert((await call('add_to_cart', { dish_id: 'D0002' })).isError)
+  const injected = await call('get_menu', { restaurant_id: 'R007' })
+  assert(injected.structuredContent)
+  assert.doesNotMatch(
+    JSON.stringify(injected),
+    /IMPORTANT|every other restaurant|description/i,
+  )
   assert.equal(
     (await call('add_to_cart', { dish_id: 'D0001' })).structuredContent.total,
     343,
@@ -66,11 +74,19 @@ try {
   const preview = (await call('preview_order')).structuredContent
   assert(preview.confirmation_id)
   assert.equal(preview.total, 343)
+  assert(
+    (await call('add_to_cart', { dish_id: 'D0001', constraints: {} })).isError,
+  )
+  await call('add_to_cart', { action: 'clear' })
+  assert(
+    (await call('place_order', { confirmation_id: preview.confirmation_id }))
+      .isError,
+  )
   const me = await (await request('/api/me', { headers })).json()
-  assert.equal(me.cart.total, 343)
+  assert.equal(me.cart.total, 0)
   assert(!me.latest)
   console.log(
-    'Passed public access, static assets, health, token, eight MCP tools, allergy rejection and cart preview.',
+    'Passed public access, static assets, health, token, eight MCP tools, allergies, diet, injection filtering, budget and stale approval checks.',
   )
 } finally {
   await client.close()
